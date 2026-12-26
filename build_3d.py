@@ -1780,6 +1780,180 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
   buildRouteMeshes();
 
   // =========================================================
+  // KILOMETER SIGNS (1 km .. 8 km) ALONG THE SKI TRAIL
+  // =========================================================
+  const kmSignGroup = new THREE.Group();
+  scene.add(kmSignGroup);
+  const kmSignItems = [];
+
+  function createKmSignTex(kmNum) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#003580';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 240, 112);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 62px Segoe UI, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(kmNum + ' km', 128, 68);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  const kmPostMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+  for (let km = 1; km <= 8; km++) {
+    const targetM = km * 1000;
+    let bestI = 0;
+    for (let i = 1; i < N; i++) {
+      if (PTS[i][4] >= targetM) { bestI = i; break; }
+    }
+    if (bestI === 0) continue;
+    const p = PTS[bestI];
+    const pPrev = PTS[Math.max(0, bestI - 2)], pNext = PTS[Math.min(N - 1, bestI + 2)];
+    const tx = pNext[0] - pPrev[0], tz = pNext[1] - pPrev[1];
+    const len = Math.hypot(tx, tz) || 1;
+    const rx = -tz / len, rz = tx / len;
+    const heading = Math.atan2(tx, tz);
+
+    const g = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 2.6, 6), kmPostMat);
+    post.position.y = 1.3;
+    g.add(post);
+
+    const signMat = new THREE.MeshStandardMaterial({ map: createKmSignTex(km), roughness: 0.45 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.78, 0.08), [kmPostMat, kmPostMat, kmPostMat, kmPostMat, signMat, signMat]);
+    board.position.y = 2.45;
+    g.add(board);
+
+    // Place 2.6 m to the right of the track, angled slightly toward oncoming skier
+    const sx = p[0] + rx * 2.6, sz = p[1] + rz * 2.6;
+    g.position.set(sx, eleToY(p[2]) + 0.1, sz);
+    g.rotation.y = heading + Math.PI - 0.25;
+    kmSignGroup.add(g);
+    kmSignItems.push({ g, ele: p[2] });
+  }
+
+  function updateKmSigns() {
+    for (let i = 0; i < kmSignItems.length; i++) {
+      kmSignItems[i].g.position.y = eleToY(kmSignItems[i].ele) + 0.1;
+    }
+  }
+
+  // =========================================================
+  // CHEERING FINNISH CROWD WITH FLAGS ("HURRAAVA YLEISÖ")
+  // =========================================================
+  const crowdGroup = new THREE.Group();
+  scene.add(crowdGroup);
+  const spectators = [];
+
+  function createFinlandFlagTex() {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 80;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 128, 80);
+    ctx.fillStyle = '#003580';
+    ctx.fillRect(0, 29, 128, 22);
+    ctx.fillRect(36, 0, 22, 80);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+  const finFlagMat = new THREE.MeshStandardMaterial({ map: createFinlandFlagTex(), side: THREE.DoubleSide, roughness: 0.6 });
+  const jacketColors = [0x003893, 0xdc2626, 0xeab308, 0x0d9488, 0xea580c, 0x7c3aed, 0x16a34a, 0x0284c7];
+  const specPantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+  const specSkinMat  = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+  const specHatMat   = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const flagStickMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.7 });
+
+  // Crowd clusters: Start/Finish, "Havuja, perkele!" steep wall, summit, and scenic spots along the route
+  const crowdZones = [
+    { idx: 6,           count: 10, spread: 18 }, // Start / Finish stadium
+    { idx: META.hardIdx, count: 18, spread: 24 }, // "Havuja, perkele!" brutal climb!
+    { idx: META.hiIdx,   count: 10, spread: 20 }, // Highest summit (179 m)
+    { idx: Math.floor(N * 0.22), count: 7, spread: 16 },
+    { idx: Math.floor(N * 0.45), count: 7, spread: 16 },
+    { idx: Math.floor(N * 0.72), count: 8, spread: 18 },
+    { idx: N - 14,       count: 8, spread: 16 }, // Finish approach
+  ];
+
+  let specSeed = 1999;
+  function sRand() { specSeed = (specSeed * 1664525 + 1013904223) % 4294967296; return specSeed / 4294967296; }
+
+  const legGeoS = new THREE.BoxGeometry(0.42, 0.82, 0.26);
+  const bodyGeoS = new THREE.BoxGeometry(0.48, 0.68, 0.30);
+  const headGeoS = new THREE.SphereGeometry(0.18, 10, 10);
+  const hatGeoS  = new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  const armGeoS  = new THREE.CylinderGeometry(0.06, 0.055, 0.62, 6);
+  armGeoS.translate(0, 0.28, 0);
+  const flagPoleGeoS = new THREE.CylinderGeometry(0.02, 0.02, 1.35, 5);
+  flagPoleGeoS.translate(0, 0.65, 0);
+  const flagClothGeoS = new THREE.PlaneGeometry(0.85, 0.52);
+  flagClothGeoS.translate(0.43, 1.05, 0);
+
+  crowdZones.forEach(zone => {
+    for (let k = 0; k < zone.count; k++) {
+      const pIdx = Math.max(2, Math.min(N - 3, zone.idx + Math.round((sRand() - 0.5) * zone.spread)));
+      const p = PTS[pIdx];
+      const p0 = PTS[pIdx - 2], p1 = PTS[pIdx + 2];
+      const tx = p1[0] - p0[0], tz = p1[1] - p0[1];
+      const len = Math.hypot(tx, tz) || 1;
+      const rx = -tz / len, rz = tx / len;
+      const side = (k % 2 === 0) ? 1 : -1;
+      const distOut = 2.8 + sRand() * 2.2;
+      const sx = p[0] + rx * side * distOut;
+      const sz = p[1] + rz * side * distOut;
+
+      const sg = new THREE.Group();
+      const jMat = new THREE.MeshStandardMaterial({ color: jacketColors[(k + zone.idx) % jacketColors.length], roughness: 0.72 });
+
+      const legs = new THREE.Mesh(legGeoS, specPantsMat); legs.position.y = 0.41; sg.add(legs);
+      const body = new THREE.Mesh(bodyGeoS, jMat); body.position.y = 1.15; sg.add(body);
+      const head = new THREE.Mesh(headGeoS, specSkinMat); head.position.y = 1.68; sg.add(head);
+      const hat  = new THREE.Mesh(hatGeoS, (k % 3 === 0) ? specHatMat : jMat); hat.position.y = 1.74; sg.add(hat);
+
+      const armL = new THREE.Mesh(armGeoS, jMat); armL.position.set(-0.30, 1.38, 0); sg.add(armL);
+      const armR = new THREE.Mesh(armGeoS, jMat); armR.position.set( 0.30, 1.38, 0); sg.add(armR);
+
+      // Give ~40% of spectators a waving Finnish flag!
+      let flag = null;
+      if (k % 5 === 0 || k % 5 === 2) {
+        const fg = new THREE.Group();
+        fg.position.set(0, 0.52, 0);
+        fg.add(new THREE.Mesh(flagPoleGeoS, flagStickMat));
+        fg.add(new THREE.Mesh(flagClothGeoS, finFlagMat));
+        armR.add(fg);
+        flag = fg;
+      }
+
+      const scale = 0.95 + sRand() * 0.25;
+      sg.scale.setScalar(scale);
+      sg.position.set(sx, eleToY(p[2]) + 0.15, sz);
+      // Face toward the ski track!
+      sg.rotation.y = Math.atan2(p[0] - sx, p[1] - sz);
+      crowdGroup.add(sg);
+
+      spectators.push({
+        g: sg, armL, armR, flag,
+        x: sx, z: sz, ele: p[2],
+        phase: sRand() * Math.PI * 2,
+        speed: 5.5 + sRand() * 3.5
+      });
+    }
+  });
+
+  function updateCrowdPositions() {
+    for (let i = 0; i < spectators.length; i++) {
+      spectators[i].g.position.y = eleToY(spectators[i].ele) + 0.15;
+    }
+  }
+
+  // =========================================================
   // FULL ILLUMINATED SKI TRAIL ("VALAISTU LATU") FOR NIGHT SKIING
   // =========================================================
   const lampSites = []; // {x, z, ele, angle, tx, tz}
@@ -3009,6 +3183,8 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
     updateBuildingPositions();
     buildRoads();
     buildRouteMeshes();
+    updateKmSigns();
+    updateCrowdPositions();
     updateTrailLamps();
     updatePinPositions();
     updateTelemetryAndSkier();
@@ -3130,6 +3306,19 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
     const isActivelySkiing = isPlaying && !scrubbing && !inPhotoPause;
     animateSkierAvatar(dt, isActivelySkiing, curSample.spd, curSample.slope);
     if (mood === 'aurora') updateDynamicNightLights();
+
+    // Animate cheering crowd (extra enthusiastic wave & hop when Mika skis close by!)
+    for (let i = 0; i < spectators.length; i++) {
+      const sp = spectators[i];
+      const dx = sp.x - curSample.x, dz = sp.z - curSample.z;
+      const near = (dx * dx + dz * dz) < 55 * 55;
+      const t = elapsedTotal * (near ? sp.speed * 1.45 : sp.speed * 0.55) + sp.phase;
+      const wave = Math.sin(t);
+      sp.armL.rotation.z = 0.25 + Math.abs(wave) * (near ? 0.55 : 0.2);
+      sp.armR.rotation.z = -0.25 - Math.abs(Math.cos(t)) * (near ? 0.65 : 0.22);
+      if (sp.flag) sp.flag.rotation.z = Math.sin(t * 1.6) * (near ? 0.45 : 0.18);
+      sp.g.position.y = eleToY(sp.ele) + 0.15 + (near ? Math.max(0, Math.sin(t * 2)) * 0.35 : 0);
+    }
 
     const pulse = 1.0 + 0.16 * Math.sin(elapsedTotal * 4.5);
     skierRing.scale.set(pulse, pulse, 1);

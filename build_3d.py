@@ -1127,25 +1127,64 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
   const terrainBaseEles = new Float32Array(vCount);
   const snowColors = new Float32Array(vCount * 3);
 
-  for (let r = 0; r < gh; r++) {
-    for (let c = 0; c < gw; c++) {
-      const i = r * gw + c;
-      const ele = DEM.baseEle + DEM.values[i] * DEM.scale;
-      terrainBaseEles[i] = ele;
-      posAttr.setY(i, eleToY(ele));
-
-      const hNorm = Math.max(0, Math.min(1, (ele - DEM.minEle) / Math.max(1, DEM.maxEle - DEM.minEle)));
-      const col = new THREE.Color();
-      col.setRGB(0.84 + hNorm * 0.14, 0.89 + hNorm * 0.09, 0.96 + hNorm * 0.03);
-      const mod = Math.abs(((ele % 2.5) + 2.5) % 2.5);
-      if (mod < 0.14) col.multiplyScalar(0.93);
-      snowColors[i * 3] = col.r;
-      snowColors[i * 3 + 1] = col.g;
-      snowColors[i * 3 + 2] = col.b;
-    }
+  for (let i = 0; i < vCount; i++) {
+    terrainBaseEles[i] = DEM.baseEle + DEM.values[i] * DEM.scale;
+    posAttr.setY(i, eleToY(terrainBaseEles[i]));
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(snowColors, 3));
-  terrainGeo.computeVertexNormals();
+
+  // Authentic multi-directional Nordic snow DEM hillshading (sculpts every ridge, gully, and slope!)
+  function computeTerrainHillshade() {
+    const colAttr = terrainGeo.attributes.color;
+    // Primary low winter sun (SW-S) + subtle fill (NW) for crisp 3D relief
+    const s1x = -0.52, s1y = 0.42, s1z = 0.74;
+    const s2x = -0.68, s2y = 0.56, s2z = -0.47;
+    const shadowCol = new THREE.Color(0x5f82ad); // cool arctic blue valley/north-slope shadow
+    const midCol    = new THREE.Color(0xdbeafe); // crisp neutral snow
+    const sunCol    = new THREE.Color(0xfffcf5); // warm sunlit winter snow
+    const tmp       = new THREE.Color();
+
+    for (let r = 0; r < gh; r++) {
+      const rUp = Math.max(0, r - 1), rDn = Math.min(gh - 1, r + 1);
+      for (let c = 0; c < gw; c++) {
+        const cLt = Math.max(0, c - 1), cRt = Math.min(gw - 1, c + 1);
+        const i = r * gw + c;
+        const ele = terrainBaseEles[i];
+
+        // Local DEM surface normal (boosted slightly so subtle Vuokatti terrain shapes pop clearly!)
+        const zScale = Math.max(1.8, verticalExag * 1.45);
+        const dzdx = (terrainBaseEles[r * gw + cRt] - terrainBaseEles[r * gw + cLt]) * zScale / ((cRt - cLt) * px);
+        const dzdz = (terrainBaseEles[rDn * gw + c] - terrainBaseEles[rUp * gw + c]) * zScale / ((rDn - rUp) * px);
+        const invLen = 1.0 / Math.sqrt(dzdx * dzdx + 1.0 + dzdz * dzdz);
+        const nx = -dzdx * invLen, ny = invLen, nz = -dzdz * invLen;
+
+        const d1 = Math.max(0, nx * s1x + ny * s1y + nz * s1z);
+        const d2 = Math.max(0, nx * s2x + ny * s2y + nz * s2z);
+        const shade = Math.max(0, Math.min(1, d1 * 0.78 + d2 * 0.28));
+
+        // Hypsometric snow tint + strong hillshade contrast
+        const hNorm = Math.max(0, Math.min(1, (ele - DEM.minEle) / Math.max(1, DEM.maxEle - DEM.minEle)));
+        if (shade < 0.52) {
+          tmp.lerpColors(shadowCol, midCol, shade / 0.52);
+        } else {
+          tmp.lerpColors(midCol, sunCol, (shade - 0.52) / 0.48);
+        }
+        // Subtle elevation brightness boost on hilltops
+        tmp.multiplyScalar(0.92 + hNorm * 0.10);
+
+        // Crisp topographic contour lines (5m major, 2.5m minor)
+        const mod5 = Math.abs(((ele % 5.0) + 5.0) % 5.0);
+        const mod25 = Math.abs(((ele % 2.5) + 2.5) % 2.5);
+        if (mod5 < 0.16) tmp.multiplyScalar(0.84);
+        else if (mod25 < 0.11) tmp.multiplyScalar(0.93);
+
+        colAttr.setXYZ(i, tmp.r, tmp.g, tmp.b);
+      }
+    }
+    colAttr.needsUpdate = true;
+    terrainGeo.computeVertexNormals();
+  }
+  computeTerrainHillshade();
 
   const snowTerrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.84, metalness: 0.03
@@ -2918,7 +2957,7 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
     document.getElementById('exag-val').textContent = verticalExag.toFixed(1) + '×';
     for (let i = 0; i < vCount; i++) posAttr.setY(i, eleToY(terrainBaseEles[i]));
     posAttr.needsUpdate = true;
-    terrainGeo.computeVertexNormals();
+    computeTerrainHillshade();
     updateTreeTransforms();
     updateBuildingPositions();
     buildRoads();

@@ -1396,6 +1396,73 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
   buildVuokattiSlopes();
 
   // =========================================================
+  // PÖLLYVAARA / VUOKATTI RADIO & TV MASTS (WITH BLINKING AVIATION LIGHTS!)
+  // =========================================================
+  const mastGroup = new THREE.Group();
+  scene.add(mastGroup);
+  const mastDefs = [
+    // Digita Oy Vuokatin radio- ja TV-masto (326.2 m tall! Real OSM coords relative to route center)
+    { x: -2081.2, z: 1891.0, ele: 285.0, height: 326.0, radius: 2.2, guyed: true, label: '📡 Vuokatin TV-masto (326 m)' },
+    // Iso-Pölly summit linkkimasto (326 m peak!)
+    { x: -1362.7, z: 1742.4, ele: 326.0, height: 62.0,  radius: 1.3, guyed: false, label: '📡 Iso-Pöllyn linkkimasto' },
+  ];
+  const mastMeshes = [];
+  const mastBeacons = [];
+
+  const matMastRed   = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5, metalness: 0.35 });
+  const matMastWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.25 });
+  const matGuyWire   = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45 });
+
+  mastDefs.forEach(md => {
+    const g = new THREE.Group();
+    const segs = md.guyed ? 12 : 6;
+    const segH = md.height / segs;
+    for (let s = 0; s < segs; s++) {
+      const rBot = md.radius * (1 - (s / segs) * 0.45);
+      const rTop = md.radius * (1 - ((s + 1) / segs) * 0.45);
+      const segGeo = new THREE.CylinderGeometry(rTop, rBot, segH, 6);
+      segGeo.translate(0, s * segH + segH * 0.5, 0);
+      g.add(new THREE.Mesh(segGeo, (s % 2 === 0) ? matMastRed : matMastWhite));
+    }
+
+    // Guy wires ("harusvaijerit") on the 326 m TV mast
+    if (md.guyed) {
+      const wireLevels = [0.35, 0.65, 0.90];
+      for (const lv of wireLevels) {
+        for (let a = 0; a < 3; a++) {
+          const ang = (a * 120 + 30) * Math.PI / 180;
+          const anchorR = md.height * 0.38 * lv;
+          const wg = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, md.height * lv, 0),
+            new THREE.Vector3(Math.cos(ang) * anchorR, 0, Math.sin(ang) * anchorR)
+          ]);
+          g.add(new THREE.Line(wg, matGuyWire));
+        }
+      }
+    }
+
+    // Blinking red aviation warning lights ("lentoestevalot")!
+    const beaconLevels = md.guyed ? [0.38, 0.68, 0.92, 1.0] : [0.6, 1.0];
+    beaconLevels.forEach(lv => {
+      const bMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+      const bMesh = new THREE.Mesh(new THREE.SphereGeometry(md.guyed ? 3.8 : 2.2, 10, 10), bMat);
+      bMesh.position.y = md.height * lv + 1.5;
+      g.add(bMesh);
+      mastBeacons.push({ mesh: bMesh, mat: bMat, phase: lv * 3.1 });
+    });
+
+    g.position.set(md.x, eleToY(md.ele) - 1.5, md.z);
+    mastGroup.add(g);
+    mastMeshes.push({ g, ele: md.ele });
+  });
+
+  function updateMasts() {
+    for (let i = 0; i < mastMeshes.length; i++) {
+      mastMeshes[i].g.position.y = eleToY(mastMeshes[i].ele) - 1.5;
+    }
+  }
+
+  // =========================================================
   // REAL METSÄKESKUS 1m CHM + CIR-CLASSIFIED TREES (golfilav3 atlas)
   // =========================================================
   const treeAtlasTex = texLoader.load(window.TREE_ATLAS_URI);
@@ -3542,6 +3609,7 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
       vp.needsUpdate = true;
       computeVaaraHillshade();
       rebuildPistesAndLifts();
+      updateMasts();
     }
     updateTreeTransforms();
     updateBuildingPositions();
@@ -3751,6 +3819,13 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
     // Gently spin golden photo beacons
     for (let i = 0; i < photoPins.length; i++) {
       photoPins[i].beacon.rotation.y = elapsedTotal * 1.4 + i;
+    }
+
+    // Blink red aviation warning lights ("lentoestevalot") on the Pöllyvaara / Vuokatti masts!
+    for (let i = 0; i < mastBeacons.length; i++) {
+      const mb = mastBeacons[i];
+      const on = Math.sin(elapsedTotal * 3.2 + mb.phase) > -0.15;
+      mb.mesh.visible = on;
     }
 
     if (mood === 'aurora') auroraUniforms.time.value = elapsedTotal;

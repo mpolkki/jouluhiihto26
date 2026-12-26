@@ -1441,15 +1441,52 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
       }
     }
 
-    // Blinking red aviation warning lights ("lentoestevalot")!
+    // Aviation warning lights ("lentoestevalot"): always visible red in daytime, bright flashing + glow at night!
     const beaconLevels = md.guyed ? [0.38, 0.68, 0.92, 1.0] : [0.6, 1.0];
     beaconLevels.forEach(lv => {
-      const bMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
-      const bMesh = new THREE.Mesh(new THREE.SphereGeometry(md.guyed ? 3.8 : 2.2, 10, 10), bMat);
+      const bMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+      const bMesh = new THREE.Mesh(new THREE.SphereGeometry(md.guyed ? 4.4 : 2.6, 10, 10), bMat);
       bMesh.position.y = md.height * lv + 1.5;
       g.add(bMesh);
-      mastBeacons.push({ mesh: bMesh, mat: bMat, phase: lv * 3.1 });
+
+      // Soft glowing red halo around each aviation beacon
+      const hMat = new THREE.MeshBasicMaterial({
+        color: 0xff3333, transparent: true, opacity: 0.32,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const hMesh = new THREE.Mesh(new THREE.SphereGeometry(md.guyed ? 12.0 : 6.5, 10, 10), hMat);
+      hMesh.position.y = md.height * lv + 1.5;
+      g.add(hMesh);
+      mastBeacons.push({ mesh: bMesh, mat: bMat, halo: hMesh, haloMat: hMat, phase: lv * 2.8, isTop: lv === 1.0 });
     });
+
+    // Rotating volumetric aviation light beam ("pyörivä valokeila") at the top of the 326m TV mast at night!
+    if (md.guyed) {
+      const beamRig = new THREE.Group();
+      beamRig.position.y = md.height + 2.0;
+      const beamLen = 420;
+      const coneGeo = new THREE.ConeGeometry(46, beamLen, 16, 1, true);
+      coneGeo.translate(0, -beamLen / 2, 0);
+      coneGeo.rotateX(Math.PI / 2); // point horizontally along +Z
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xff4433,
+        transparent: true,
+        opacity: 0.0, // visible & sweeping in Night / Yöhiihto mode!
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      // Dual opposite sweeping beams (180° apart) like a real rotating aviation beacon!
+      const b1 = new THREE.Mesh(coneGeo, beamMat);
+      b1.rotation.x = -0.06;
+      const b2 = new THREE.Mesh(coneGeo, beamMat);
+      b2.rotation.y = Math.PI;
+      b2.rotation.x = -0.06;
+      beamRig.add(b1, b2);
+      g.add(beamRig);
+      mastBeacons.push({ isBeam: true, rig: beamRig, mat: beamMat });
+    }
 
     g.position.set(md.x, eleToY(md.ele) - 1.5, md.z);
     mastGroup.add(g);
@@ -3821,11 +3858,30 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
       photoPins[i].beacon.rotation.y = elapsedTotal * 1.4 + i;
     }
 
-    // Blink red aviation warning lights ("lentoestevalot") on the Pöllyvaara / Vuokatti masts!
+    // Aviation warning lights: steady bright red in daytime; bright flashing + rotating searchlight beam at night!
+    const isNight = (mood === 'aurora');
     for (let i = 0; i < mastBeacons.length; i++) {
       const mb = mastBeacons[i];
-      const on = Math.sin(elapsedTotal * 3.2 + mb.phase) > -0.15;
-      mb.mesh.visible = on;
+      if (mb.isBeam) {
+        mb.rig.rotation.y = elapsedTotal * 1.15;
+        mb.mat.opacity = isNight ? (0.20 + 0.06 * Math.sin(elapsedTotal * 4.0)) : 0.0;
+        continue;
+      }
+      if (isNight) {
+        // Sharp night aviation strobe flash!
+        const pulse = Math.pow(0.5 + 0.5 * Math.sin(elapsedTotal * 3.8 + mb.phase), 3);
+        mb.mesh.visible = true;
+        mb.mat.color.setRGB(1.0, 0.12 + pulse * 0.25, 0.08);
+        mb.haloMat.opacity = 0.12 + pulse * 0.65;
+        const sc = 0.85 + pulse * 0.55;
+        mb.halo.scale.setScalar(sc);
+      } else {
+        // Daytime: clearly visible steady red warning lights!
+        mb.mesh.visible = true;
+        mb.mat.color.setHex(0xff1a1a);
+        mb.haloMat.opacity = 0.28;
+        mb.halo.scale.setScalar(1.0);
+      }
     }
 
     if (mood === 'aurora') auroraUniforms.time.value = elapsedTotal;

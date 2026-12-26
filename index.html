@@ -2006,7 +2006,7 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
   const matFIceBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.48 });
   const matFNavy    = new THREE.MeshStandardMaterial({ color: 0x002d72, roughness: 0.58 });
   const matFPink    = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.45 }); // women's team accent
-  const matFHair    = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.65 }); // blonde Nordic ponytail
+  const matFHair    = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.72 }); // short dark hair
   const matFSki     = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.30, metalness: 0.2 });
 
   const fHips = new THREE.Group();
@@ -2039,19 +2039,18 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
   fShades.position.set(0, 0.02, 0.115);
   fHead.add(fShades);
 
-  const fBand = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.140, 0.07, 14), matFWhite);
-  fBand.position.y = 0.065;
+  const fBand = new THREE.Mesh(new THREE.CylinderGeometry(0.139, 0.141, 0.065, 14), matFWhite);
+  fBand.position.y = 0.062;
   fHead.add(fBand);
 
-  const fHairTop = new THREE.Mesh(new THREE.SphereGeometry(0.136, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), matFHair);
-  fHairTop.position.y = 0.075;
+  // Neat short dark hair (crown + short back/sides under headband)
+  const fHairTop = new THREE.Mesh(new THREE.SphereGeometry(0.138, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), matFHair);
+  fHairTop.position.y = 0.072;
   fHead.add(fHairTop);
 
-  // Flowing ponytail out the back!
-  const fPonytail = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.32, 8), matFHair);
-  fPonytail.position.set(0, -0.02, -0.17);
-  fPonytail.rotation.x = 0.55;
-  fHead.add(fPonytail);
+  const fShortHairBack = new THREE.Mesh(new THREE.SphereGeometry(0.137, 12, 10, Math.PI * 0.65, Math.PI * 1.7, Math.PI * 0.35, Math.PI * 0.48), matFHair);
+  fShortHairBack.position.set(0, 0.01, -0.015);
+  fHead.add(fShortHairBack);
 
   function makeFemaleArm(side) {
     const sh = new THREE.Group();
@@ -3193,7 +3192,6 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       fRightArm.elbow.rotation.x += (-0.42 - fRightArm.elbow.rotation.x) * 7 * dt;
       fLeftArm.polePivot.rotation.x += (0.42 - fLeftArm.polePivot.rotation.x) * 7 * dt;
       fRightArm.polePivot.rotation.x += (0.42 - fRightArm.polePivot.rotation.x) * 7 * dt;
-      fPonytail.rotation.z = Math.sin(elapsedTotal * 2.2) * 0.08;
     } else {
       // Smooth, light, effortless classic glide!
       fStridePhase += dt * (4.2 + Math.min(3.5, curSample.spd * 0.16));
@@ -3211,7 +3209,6 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       fRightArm.elbow.rotation.x = -0.32 - Math.max(0, -fs) * 0.32;
       fLeftArm.polePivot.rotation.x = 0.48 + fs * 0.42;
       fRightArm.polePivot.rotation.x = 0.48 - fs * 0.42;
-      fPonytail.rotation.z = fs * 0.28; // lively ponytail bounce!
     }
     if (mood === 'aurora') updateDynamicNightLights();
 

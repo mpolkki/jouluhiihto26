@@ -1994,6 +1994,107 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
 
   scene.add(skierGroup);
 
+  // =========================================================
+  // FEMALE SKIER FOLLOWING EFFORTLESSLY (FINLAND WOMEN'S NATIONAL TEAM SUIT)
+  // =========================================================
+  const fSkierGroup = new THREE.Group();
+  const fAvatar = new THREE.Group();
+  fAvatar.scale.setScalar(1.06); // sleek athletic female proportions (~1.85m)
+  fSkierGroup.add(fAvatar);
+
+  const matFWhite   = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
+  const matFIceBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.48 });
+  const matFNavy    = new THREE.MeshStandardMaterial({ color: 0x002d72, roughness: 0.58 });
+  const matFPink    = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.45 }); // women's team accent
+  const matFHair    = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.65 }); // blonde Nordic ponytail
+  const matFSki     = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.30, metalness: 0.2 });
+
+  const fHips = new THREE.Group();
+  fHips.position.y = 0.90;
+  fAvatar.add(fHips);
+
+  const fTorso = new THREE.Group();
+  fHips.add(fTorso);
+
+  // Sleek white & Finland-blue women's national team top with diagonal ice-blue/coral team bands
+  const fTorsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.54, 0.21), matFWhite);
+  fTorsoMesh.position.y = 0.28;
+  fTorso.add(fTorsoMesh);
+
+  const fStripeBlue = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.14, 0.225), matFIceBlue);
+  fStripeBlue.position.y = 0.38;
+  fTorso.add(fStripeBlue);
+
+  const fStripeAccent = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.055, 0.228), matFPink);
+  fStripeAccent.position.y = 0.26;
+  fTorso.add(fStripeAccent);
+
+  // Head + white/blue Finland racing headband + flowing Nordic ponytail!
+  const fHead = new THREE.Group();
+  fHead.position.set(0, 0.68, 0.02);
+  fTorso.add(fHead);
+  fHead.add(new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 14), matSkin));
+
+  const fShades = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.05, 0.065), matFPink);
+  fShades.position.set(0, 0.02, 0.115);
+  fHead.add(fShades);
+
+  const fBand = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.140, 0.07, 14), matFWhite);
+  fBand.position.y = 0.065;
+  fHead.add(fBand);
+
+  const fHairTop = new THREE.Mesh(new THREE.SphereGeometry(0.136, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), matFHair);
+  fHairTop.position.y = 0.075;
+  fHead.add(fHairTop);
+
+  // Flowing ponytail out the back!
+  const fPonytail = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.32, 8), matFHair);
+  fPonytail.position.set(0, -0.02, -0.17);
+  fPonytail.rotation.x = 0.55;
+  fHead.add(fPonytail);
+
+  function makeFemaleArm(side) {
+    const sh = new THREE.Group();
+    sh.position.set(side * 0.22, 0.50, 0);
+    fTorso.add(sh);
+    const ua = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.32, 8), matFWhite);
+    ua.position.y = -0.16; sh.add(ua);
+    const el = new THREE.Group(); el.position.y = -0.32; sh.add(el);
+    const fa = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.036, 0.28, 8), matFIceBlue);
+    fa.position.y = -0.14; el.add(fa);
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), matFWhite);
+    gl.position.y = -0.29; el.add(gl);
+    const pp = new THREE.Group(); pp.position.y = -0.29; el.add(pp);
+    const ps = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.009, 1.32, 6), matFWhite);
+    ps.position.y = -0.58; pp.add(ps);
+    const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.016, 8), matFPink);
+    bk.position.y = -1.18; pp.add(bk);
+    return { shoulder: sh, elbow: el, polePivot: pp };
+  }
+  const fLeftArm = makeFemaleArm(-1);
+  const fRightArm = makeFemaleArm(1);
+
+  function makeFemaleLeg(side) {
+    const hip = new THREE.Group(); hip.position.set(side * 0.095, 0, 0); fHips.add(hip);
+    const th = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.42, 8), matFNavy);
+    th.position.y = -0.21; hip.add(th);
+    const kn = new THREE.Group(); kn.position.y = -0.42; hip.add(kn);
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.044, 0.42, 8), matFNavy);
+    sh.position.y = -0.21; kn.add(sh);
+    const an = new THREE.Group(); an.position.y = -0.42; kn.add(an);
+    const bt = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.09, 0.24), matFWhite);
+    bt.position.set(0, -0.02, 0.04); an.add(bt);
+    const sk = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.022, 1.92), matFSki);
+    sk.position.set(0, -0.07, 0.10); an.add(sk);
+    const tp = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.022, 0.22), matFWhite);
+    tp.position.set(0, -0.018, 1.13); tp.rotation.x = -0.55; an.add(tp);
+    return { hip, knee: kn, ankle: an };
+  }
+  const fLeftLeg = makeFemaleLeg(-1);
+  const fRightLeg = makeFemaleLeg(1);
+
+  scene.add(fSkierGroup);
+
   const labelsLayer = document.getElementById('labels-layer');
 
   // Landmark pins
@@ -2326,6 +2427,8 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
 
   let curSample = sampleAtTime(0);
   let smoothHeading = curSample.heading;
+  let fSmoothHeading = curSample.heading;
+  let fStridePhase = 0;
   // Position camera immediately behind the skier at the start line
   camera.position.set(
     curSample.x - Math.sin(smoothHeading) * 28,
@@ -2359,8 +2462,23 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
 
     // Pitch skis slightly with hill slope
     avatar.rotation.x = Math.max(-0.28, Math.min(0.28, -curSample.slope * 1.4));
-    // Hide avatar in FPV mode so he never blocks first-person view
+    // Hide avatars in FPV mode so they never block first-person view
     avatar.visible = (cameraMode !== 'fpv');
+    fAvatar.visible = (cameraMode !== 'fpv');
+
+    // Position the female national-team skier gliding effortlessly ~12m behind Mika!
+    const fTime = Math.max(0, playTime - 5.5);
+    const fSample = sampleAtTime(fTime);
+    // If right at the start (playTime < 5.5), offset her 7m behind Mika along the start heading
+    const behindX = (playTime < 5.5) ? (curSample.x - Math.sin(smoothHeading) * 7.5) : fSample.x;
+    const behindZ = (playTime < 5.5) ? (curSample.z - Math.cos(smoothHeading) * 7.5) : fSample.z;
+    fSkierGroup.position.set(behindX, fSample.y + 0.55, behindZ);
+    let fDiff = fSample.heading - fSmoothHeading;
+    while (fDiff > Math.PI) fDiff -= Math.PI * 2;
+    while (fDiff < -Math.PI) fDiff += Math.PI * 2;
+    fSmoothHeading += fDiff * 0.14;
+    fSkierGroup.rotation.y = fSmoothHeading;
+    fAvatar.rotation.x = Math.max(-0.26, Math.min(0.26, -fSample.slope * 1.3));
 
     const c = pointColorAt(curSample.idx);
     skierRing.material.color.copy(c);
@@ -2740,18 +2858,29 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
   let stridePhase = 0;
   let lastStrideHalf = 0;
 
-  function animateSkierAvatar(dt, moving, spd, slope) {
-    if (!moving || spd < 0.8) {
-      // Relaxed upright resting stance (e.g. during photo pause)
-      torsoPivot.rotation.x += (0.08 - torsoPivot.rotation.x) * 8 * dt;
-      hips.position.y += (0.92 - hips.position.y) * 8 * dt;
-      leftLeg.hip.rotation.x *= 0.85; rightLeg.hip.rotation.x *= 0.85;
-      leftLeg.knee.rotation.x *= 0.85; rightLeg.knee.rotation.x *= 0.85;
-      leftArm.shoulder.rotation.x *= 0.85; rightArm.shoulder.rotation.x *= 0.85;
-      leftArm.elbow.rotation.x += (-0.45 - leftArm.elbow.rotation.x) * 8 * dt;
-      rightArm.elbow.rotation.x += (-0.45 - rightArm.elbow.rotation.x) * 8 * dt;
-      leftArm.polePivot.rotation.x += (0.45 - leftArm.polePivot.rotation.x) * 8 * dt;
-      rightArm.polePivot.rotation.x += (0.45 - rightArm.polePivot.rotation.x) * 8 * dt;
+  function animateSkierAvatar(dt, moving, spd, slope, elapsedNow) {
+    if (!moving || spd < 1.2) {
+      // Classic exhausted hands-on-knees catching-breath pose ("polviin nojailu") at stopping spots!
+      const heave = Math.sin((elapsedNow || 0) * 3.8); // heavy breathing chest heave
+      hips.position.y += (0.80 - hips.position.y) * 7 * dt;
+      hips.position.z += (-0.08 - hips.position.z) * 7 * dt;
+      torsoPivot.rotation.x += (0.94 + heave * 0.045 - torsoPivot.rotation.x) * 7 * dt;
+      headGroup.rotation.x += (-0.35 + heave * 0.04 - headGroup.rotation.x) * 7 * dt;
+      leftLeg.hip.rotation.x += (-0.38 - leftLeg.hip.rotation.x) * 7 * dt;
+      rightLeg.hip.rotation.x += (-0.38 - rightLeg.hip.rotation.x) * 7 * dt;
+      leftLeg.knee.rotation.x += (0.62 - leftLeg.knee.rotation.x) * 7 * dt;
+      rightLeg.knee.rotation.x += (0.62 - rightLeg.knee.rotation.x) * 7 * dt;
+      leftLeg.ankle.rotation.x += (-0.24 - leftLeg.ankle.rotation.x) * 7 * dt;
+      rightLeg.ankle.rotation.x += (-0.24 - rightLeg.ankle.rotation.x) * 7 * dt;
+      leftLeg.ankle.rotation.y += (0 - leftLeg.ankle.rotation.y) * 8 * dt;
+      rightLeg.ankle.rotation.y += (0 - rightLeg.ankle.rotation.y) * 8 * dt;
+      // Hands resting firmly on bent knees, poles dangling loosely
+      leftArm.shoulder.rotation.x += (-0.78 - leftArm.shoulder.rotation.x) * 7 * dt;
+      rightArm.shoulder.rotation.x += (-0.78 - rightArm.shoulder.rotation.x) * 7 * dt;
+      leftArm.elbow.rotation.x += (-0.18 - leftArm.elbow.rotation.x) * 7 * dt;
+      rightArm.elbow.rotation.x += (-0.18 - rightArm.elbow.rotation.x) * 7 * dt;
+      leftArm.polePivot.rotation.x += (0.12 - leftArm.polePivot.rotation.x) * 7 * dt;
+      rightArm.polePivot.rotation.x += (0.12 - rightArm.polePivot.rotation.x) * 7 * dt;
       return;
     }
 
@@ -2887,6 +3016,7 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       cameraMode = btn.dataset.cam;
       controls.enabled = (cameraMode === 'orbit');
       avatar.visible = (cameraMode !== 'fpv');
+      fAvatar.visible = (cameraMode !== 'fpv');
       if (cameraMode === 'orbit') controls.target.set(curSample.x, curSample.y + 12, curSample.z);
     });
   });
@@ -3047,9 +3177,42 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       if (isPlaying || inPhotoPause) playHeartbeat(hrVal);
     }
 
-    // Animate Mika Myllylä 3D skiing avatar & dynamic illuminated trail lamps!
+    // Animate Mika Myllylä 3D skiing avatar + effortless female national-team skier behind him!
     const isActivelySkiing = isPlaying && !scrubbing && !inPhotoPause;
-    animateSkierAvatar(dt, isActivelySkiing, curSample.spd, curSample.slope);
+    animateSkierAvatar(dt, isActivelySkiing, curSample.spd, curSample.slope, elapsedTotal);
+
+    // Animate female skier gliding effortlessly & gracefully behind Mika!
+    if (!isActivelySkiing || curSample.spd < 1.2) {
+      // Standing upright, totally fresh & relaxed while Mika leans on his knees!
+      fTorso.rotation.x += (0.06 - fTorso.rotation.x) * 7 * dt;
+      fHips.position.y += (0.90 - fHips.position.y) * 7 * dt;
+      fLeftLeg.hip.rotation.x *= 0.86; fRightLeg.hip.rotation.x *= 0.86;
+      fLeftLeg.knee.rotation.x *= 0.86; fRightLeg.knee.rotation.x *= 0.86;
+      fLeftArm.shoulder.rotation.x *= 0.86; fRightArm.shoulder.rotation.x *= 0.86;
+      fLeftArm.elbow.rotation.x += (-0.42 - fLeftArm.elbow.rotation.x) * 7 * dt;
+      fRightArm.elbow.rotation.x += (-0.42 - fRightArm.elbow.rotation.x) * 7 * dt;
+      fLeftArm.polePivot.rotation.x += (0.42 - fLeftArm.polePivot.rotation.x) * 7 * dt;
+      fRightArm.polePivot.rotation.x += (0.42 - fRightArm.polePivot.rotation.x) * 7 * dt;
+      fPonytail.rotation.z = Math.sin(elapsedTotal * 2.2) * 0.08;
+    } else {
+      // Smooth, light, effortless classic glide!
+      fStridePhase += dt * (4.2 + Math.min(3.5, curSample.spd * 0.16));
+      const fs = Math.sin(fStridePhase), fc = Math.cos(fStridePhase);
+      fTorso.rotation.x += (0.20 - fTorso.rotation.x) * 8 * dt;
+      fHips.position.y = 0.89 + Math.abs(fc) * 0.035;
+      fLeftLeg.hip.rotation.x = fs * 0.44; fRightLeg.hip.rotation.x = -fs * 0.44;
+      fLeftLeg.knee.rotation.x = Math.max(0.06, -fs * 0.36 + 0.16);
+      fRightLeg.knee.rotation.x = Math.max(0.06, fs * 0.36 + 0.16);
+      fLeftLeg.ankle.rotation.x = -(fLeftLeg.hip.rotation.x + fLeftLeg.knee.rotation.x) * 0.72;
+      fRightLeg.ankle.rotation.x = -(fRightLeg.hip.rotation.x + fRightLeg.knee.rotation.x) * 0.72;
+      fLeftArm.shoulder.rotation.x = -fs * 0.65 - 0.12;
+      fRightArm.shoulder.rotation.x = fs * 0.65 - 0.12;
+      fLeftArm.elbow.rotation.x = -0.32 - Math.max(0, fs) * 0.32;
+      fRightArm.elbow.rotation.x = -0.32 - Math.max(0, -fs) * 0.32;
+      fLeftArm.polePivot.rotation.x = 0.48 + fs * 0.42;
+      fRightArm.polePivot.rotation.x = 0.48 - fs * 0.42;
+      fPonytail.rotation.z = fs * 0.28; // lively ponytail bounce!
+    }
     if (mood === 'aurora') updateDynamicNightLights();
 
     // Animate cheering crowd (extra enthusiastic wave & hop when Mika skis close by!)

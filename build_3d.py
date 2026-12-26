@@ -11,6 +11,7 @@ GPX_PATH = Path("activity_25508988541.gpx")
 GIS_JSON = Path("gis_cache/vuokatti_gis_data.json")
 BUILDINGS_JSON = Path("gis_cache/vuokatti_buildings.json")
 ROADS_JSON = Path("gis_cache/vuokatti_roads.json")
+SLOPES_JSON = Path("gis_cache/vuokatti_slopes.json")
 TREE_ATLAS = Path("gis_cache/finnish_trees_atlas.png")
 CIR_PREVIEW = Path("gis_cache/cir_crop_preview.jpg")
 OSM_MAP_JPG = Path("gis_cache/vuokatti_osm_minimap.jpg")
@@ -883,6 +884,7 @@ window.DEM_DATA = __DEM_DATA__;
 window.TREE_DATA = __TREE_DATA__;
 window.BUILDING_DATA = __BUILDING_DATA__;
 window.ROAD_DATA = __ROAD_DATA__;
+window.SLOPES_DATA = __SLOPES_DATA__;
 window.PHOTO_DATA = __PHOTO_DATA__;
 window.TREE_ATLAS_URI = "__TREE_ATLAS_URI__";
 window.CIR_TEX_URI = "__CIR_TEX_URI__";
@@ -906,6 +908,7 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
   const TREES = window.TREE_DATA;
   const BUILDINGS = window.BUILDING_DATA || [];
   const ROADS = window.ROAD_DATA || [];
+  const SLOPES = window.SLOPES_DATA || null;
   const PHOTOS = window.PHOTO_DATA || [];
   const N = PTS.length;
   const TOTAL_TIME = PTS[N - 1][3];
@@ -1211,6 +1214,186 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
   basePlane.rotation.x = Math.PI / 2;
   basePlane.position.set(centerOffsetX, -22, centerOffsetZ);
   scene.add(basePlane);
+
+  // =========================================================
+  // VUOKATINVAARA (329 m) & 23 ALPINE SKI SLOPES + 9 SKI LIFTS
+  // =========================================================
+  const slopesGroup = new THREE.Group();
+  scene.add(slopesGroup);
+  let vaaraGeo = null, vaaraBaseEles = null, vaaraW = 0, vaaraH = 0, vaaraPx = 16;
+  const pisteMeshes = [];
+  const liftGroup = new THREE.Group();
+  slopesGroup.add(liftGroup);
+
+  function computeVaaraHillshade() {
+    if (!vaaraGeo) return;
+    const colAttr = vaaraGeo.attributes.color;
+    const s1x = -0.52, s1y = 0.42, s1z = 0.74;
+    const s2x = -0.68, s2y = 0.56, s2z = -0.47;
+    const shadowCol = new THREE.Color(0x52759f);
+    const midCol    = new THREE.Color(0xd2e6fb);
+    const sunCol    = new THREE.Color(0xfffdf7);
+    const tmp       = new THREE.Color();
+    for (let r = 0; r < vaaraH; r++) {
+      const rUp = Math.max(0, r - 1), rDn = Math.min(vaaraH - 1, r + 1);
+      for (let c = 0; c < vaaraW; c++) {
+        const cLt = Math.max(0, c - 1), cRt = Math.min(vaaraW - 1, c + 1);
+        const i = r * vaaraW + c;
+        const ele = vaaraBaseEles[i];
+        const zScale = Math.max(1.5, verticalExag * 1.25);
+        const dzdx = (vaaraBaseEles[r * vaaraW + cRt] - vaaraBaseEles[r * vaaraW + cLt]) * zScale / ((cRt - cLt) * vaaraPx);
+        const dzdz = (vaaraBaseEles[rDn * vaaraW + c] - vaaraBaseEles[rUp * vaaraW + c]) * zScale / ((rDn - rUp) * vaaraPx);
+        const invL = 1.0 / Math.sqrt(dzdx * dzdx + 1.0 + dzdz * dzdz);
+        const nx = -dzdx * invL, ny = invL, nz = -dzdz * invL;
+        const shade = Math.max(0, Math.min(1, Math.max(0, nx * s1x + ny * s1y + nz * s1z) * 0.78 + Math.max(0, nx * s2x + ny * s2y + nz * s2z) * 0.28));
+        if (shade < 0.52) tmp.lerpColors(shadowCol, midCol, shade / 0.52);
+        else tmp.lerpColors(midCol, sunCol, (shade - 0.52) / 0.48);
+        // Subtle darker forested tint on lower Vuokatinvaara flanks, bright snowy summit!
+        const hNorm = Math.max(0, Math.min(1, (ele - 140) / 190));
+        tmp.multiplyScalar(0.84 + hNorm * 0.18);
+        const mod10 = Math.abs(((ele % 10.0) + 10.0) % 10.0);
+        if (mod10 < 0.35) tmp.multiplyScalar(0.88);
+        colAttr.setXYZ(i, tmp.r, tmp.g, tmp.b);
+      }
+    }
+    colAttr.needsUpdate = true;
+    vaaraGeo.computeVertexNormals();
+  }
+
+  function buildVuokattiSlopes() {
+    if (!SLOPES || !SLOPES.dem) return;
+    const bd = SLOPES.dem;
+    vaaraW = bd.width; vaaraH = bd.height; vaaraPx = bd.pixelSize;
+    const vw = (vaaraW - 1) * vaaraPx, vd = (vaaraH - 1) * vaaraPx;
+    vaaraGeo = new THREE.PlaneGeometry(vw, vd, vaaraW - 1, vaaraH - 1);
+    vaaraGeo.rotateX(-Math.PI / 2);
+    vaaraGeo.translate(bd.originX + vw / 2, 0, bd.originZ + vd / 2);
+
+    const vp = vaaraGeo.attributes.position;
+    vaaraBaseEles = new Float32Array(vp.count);
+    const vCols = new Float32Array(vp.count * 3);
+    for (let i = 0; i < vp.count; i++) {
+      vaaraBaseEles[i] = bd.baseEle + bd.values[i] * bd.scale;
+      // Sit 1.4m below the high-res 6m corridor DEM so they blend with zero z-fighting
+      vp.setY(i, eleToY(vaaraBaseEles[i]) - 1.4);
+    }
+    vaaraGeo.setAttribute('color', new THREE.BufferAttribute(vCols, 3));
+    computeVaaraHillshade();
+
+    const vaaraMat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.88, metalness: 0.02
+    });
+    const vaaraMesh = new THREE.Mesh(vaaraGeo, vaaraMat);
+    vaaraMesh.receiveShadow = true;
+    slopesGroup.add(vaaraMesh);
+
+    rebuildPistesAndLifts();
+  }
+
+  function rebuildPistesAndLifts() {
+    while (pisteMeshes.length > 0) {
+      const m = pisteMeshes.pop();
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) m.material.dispose();
+      slopesGroup.remove(m);
+    }
+    while (liftGroup.children.length > 0) {
+      const ch = liftGroup.children[0];
+      if (ch.geometry) ch.geometry.dispose();
+      if (ch.material) ch.material.dispose();
+      liftGroup.remove(ch);
+    }
+    if (!SLOPES) return;
+
+    const diffColors = {
+      novice: 0x22c55e,
+      easy: 0x38bdf8,
+      intermediate: 0xef4444,
+      advanced: 0x1e293b,
+      freeride: 0xf59e0b
+    };
+
+    // 1. Render all 23 Vuokatinrinteet alpine ski pistes (bright groomed wide snowy runs + difficulty edge!)
+    const pos = [], col = [], idx = [];
+    let vOff = 0;
+    const cSnow = new THREE.Color(0xf8fbff);
+    const cEdge = new THREE.Color();
+
+    for (let p = 0; p < SLOPES.pistes.length; p++) {
+      const piste = SLOPES.pistes[p];
+      const pts = piste.pts;
+      if (!pts || pts.length < 2) continue;
+      const hw = 16.0; // ~32 m wide alpine ski slope!
+      const offsets = [-hw, -hw * 0.72, 0, hw * 0.72, hw];
+      const W = offsets.length;
+      cEdge.setHex(diffColors[piste.diff] || 0x38bdf8);
+      let prevRx = 1, prevRz = 0;
+
+      for (let i = 0; i < pts.length; i++) {
+        const i0 = Math.max(0, i - 1), i1 = Math.min(pts.length - 1, i + 1);
+        const tx = pts[i1][0] - pts[i0][0], tz = pts[i1][1] - pts[i0][1];
+        const len = Math.hypot(tx, tz);
+        if (len > 0.1) { prevRx = -tz / len; prevRz = tx / len; }
+        const cx = pts[i][0], cz = pts[i][1], cy = eleToY(pts[i][2]) + 0.4;
+        for (let k = 0; k < W; k++) {
+          pos.push(cx + prevRx * offsets[k], cy, cz + prevRz * offsets[k]);
+          const cc = (k === 0 || k === W - 1) ? cEdge : cSnow;
+          col.push(cc.r, cc.g, cc.b);
+        }
+        if (i < pts.length - 1) {
+          for (let k = 0; k < W - 1; k++) {
+            const a = vOff + i * W + k, b = a + 1, c = a + W, d = c + 1;
+            idx.push(a, b, c, b, d, c);
+          }
+        }
+      }
+      vOff += pts.length * W;
+    }
+
+    if (pos.length > 0) {
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      pGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      pGeo.setIndex(idx);
+      pGeo.computeVertexNormals();
+      const pMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.65,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+        emissive: new THREE.Color(0xffe8b6), // Iconic floodlit Vuokatinrinteet glow at night!
+        emissiveIntensity: mood === 'aurora' ? 0.58 : 0.05
+      });
+      const pMesh = new THREE.Mesh(pGeo, pMat);
+      slopesGroup.add(pMesh);
+      pisteMeshes.push(pMesh);
+    }
+
+    // 2. Render all 9 Vuokatinrinteet ski lifts (cables + steel lift towers!)
+    const cableMat = new THREE.LineBasicMaterial({ color: 0x1e293b });
+    const towerMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7, metalness: 0.4 });
+    const towerGeo = new THREE.CylinderGeometry(0.35, 0.55, 11, 6);
+    towerGeo.translate(0, 5.5, 0);
+
+    for (let l = 0; l < SLOPES.lifts.length; l++) {
+      const pts = SLOPES.lifts[l].pts;
+      if (!pts || pts.length < 2) continue;
+      const linePts = [];
+      for (let i = 0; i < pts.length; i++) {
+        const y = eleToY(pts[i][2]);
+        linePts.push(new THREE.Vector3(pts[i][0], y + 10.5, pts[i][1]));
+        // Place lift tower at endpoints and spaced along lift
+        if (i === 0 || i === pts.length - 1 || i % 2 === 0) {
+          const tw = new THREE.Mesh(towerGeo, towerMat);
+          tw.position.set(pts[i][0], y - 0.5, pts[i][1]);
+          liftGroup.add(tw);
+        }
+      }
+      const cGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+      liftGroup.add(new THREE.Line(cGeo, cableMat));
+    }
+  }
+  buildVuokattiSlopes();
 
   // =========================================================
   // REAL METSÄKESKUS 1m CHM + CIR-CLASSIFIED TREES (golfilav3 atlas)
@@ -2553,6 +2736,7 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
     }
     if (routeLineFull) routeLineFull.material.emissiveIntensity = mood === 'aurora' ? 0.35 : 0.06;
     if (routeHerringMesh) routeHerringMesh.material.emissiveIntensity = mood === 'aurora' ? 0.38 : 0.06;
+    pisteMeshes.forEach(m => m.material.emissiveIntensity = mood === 'aurora' ? 0.58 : 0.05);
   }
 
   // =========================================================
@@ -3352,6 +3536,13 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
     for (let i = 0; i < vCount; i++) posAttr.setY(i, eleToY(terrainBaseEles[i]));
     posAttr.needsUpdate = true;
     computeTerrainHillshade();
+    if (vaaraGeo && vaaraBaseEles) {
+      const vp = vaaraGeo.attributes.position;
+      for (let i = 0; i < vp.count; i++) vp.setY(i, eleToY(vaaraBaseEles[i]) - 1.4);
+      vp.needsUpdate = true;
+      computeVaaraHillshade();
+      rebuildPistesAndLifts();
+    }
     updateTreeTransforms();
     updateBuildingPositions();
     buildRoads();
@@ -3674,6 +3865,7 @@ def main():
     gis = json.loads(GIS_JSON.read_text(encoding="utf-8"))
     buildings = json.loads(BUILDINGS_JSON.read_text(encoding="utf-8")) if BUILDINGS_JSON.exists() else []
     roads = json.loads(ROADS_JSON.read_text(encoding="utf-8")) if ROADS_JSON.exists() else []
+    slopes = json.loads(SLOPES_JSON.read_text(encoding="utf-8")) if SLOPES_JSON.exists() else None
     meta, points, raw_pts = parse_gpx_with_gis(GPX_PATH, gis)
     photos = process_trip_photos(PHOTOS_DIR, raw_pts, points)
     atlas_uri = encode_tree_atlas_webp(TREE_ATLAS)
@@ -3687,6 +3879,7 @@ def main():
     html = html.replace("__TREE_DATA__", json.dumps(gis["trees"], separators=(",", ":")))
     html = html.replace("__BUILDING_DATA__", json.dumps(buildings, separators=(",", ":")))
     html = html.replace("__ROAD_DATA__", json.dumps(roads, separators=(",", ":")))
+    html = html.replace("__SLOPES_DATA__", json.dumps(slopes, separators=(",", ":")))
     html = html.replace("__PHOTO_DATA__", json.dumps(photos, separators=(",", ":")))
     html = html.replace("__TREE_ATLAS_URI__", atlas_uri)
     html = html.replace("__CIR_TEX_URI__", cir_uri)

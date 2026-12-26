@@ -2424,11 +2424,36 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
   window.addEventListener('touchmove', e => { if (scrubbing) scrubFromEvent(e); }, { passive: true });
   window.addEventListener('touchend', () => { scrubbing = false; });
 
+  function sampleAtDist(distM) {
+    const maxD = PTS[N - 1][4];
+    distM = Math.max(0, Math.min(maxD, distM));
+    let lo = 0, hi = N - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (PTS[mid][4] <= distM) lo = mid; else hi = mid;
+    }
+    const p0 = PTS[lo], p1 = PTS[hi];
+    const dd = p1[4] - p0[4];
+    const f = dd > 0.01 ? (distM - p0[4]) / dd : 0;
+    const x = p0[0] + (p1[0] - p0[0]) * f;
+    const z = p0[1] + (p1[1] - p0[1]) * f;
+    const ele = p0[2] + (p1[2] - p0[2]) * f;
+    const aheadIdx = Math.min(N - 1, lo + 8);
+    const backIdx = Math.max(0, lo - 4);
+    const dx = PTS[aheadIdx][0] - x, dz = PTS[aheadIdx][1] - z;
+    const heading = (dx * dx + dz * dz > 1) ? Math.atan2(dx, dz) : smoothHeading;
+    const sd = Math.max(1.0, PTS[aheadIdx][4] - PTS[backIdx][4]);
+    const slope = (PTS[aheadIdx][2] - PTS[backIdx][2]) / sd;
+    return { x, z, y: eleToY(ele), heading, slope };
+  }
+
   let curSample = sampleAtTime(0);
   let smoothHeading = curSample.heading;
   let fSmoothHeading = curSample.heading;
   let fStridePhase = 0;
   let fRelOffsetM = -4.5; // negative = behind Mika, positive = ahead of Mika (overtakes uphill!)
+  const fTargetPos = new THREE.Vector3();
+  let fPosInited = false;
   // Position camera immediately behind the skier at the start line
   camera.position.set(
     curSample.x - Math.sin(smoothHeading) * 28,
@@ -2466,45 +2491,37 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     avatar.visible = (cameraMode !== 'fpv');
     fAvatar.visible = (cameraMode !== 'fpv');
 
-    // Position the short-dark-haired female national-team skier:
-    //  - Overtakes effortlessly AHEAD of Mika on uphills (+6.5 m ahead!)
-    //  - Mika swoops back PAST her on downhills (-6.5 m behind!)
-    //  - Cruises comfortably ~4 m behind on flats
-    const targetDistM = Math.max(0, Math.min(PTS[N - 1][4], curSample.dist + fRelOffsetM));
-    let fi = curSample.idx;
-    if (targetDistM < curSample.dist) {
-      while (fi > 0 && PTS[fi][4] > targetDistM) fi--;
-    } else {
-      while (fi < N - 1 && PTS[fi][4] < targetDistM) fi++;
-    }
-    const fPt = PTS[fi];
+    // Silky-smooth linearly interpolated position for the female national-team skier:
+    //  - Glides effortlessly AHEAD of Mika on uphills (+7 m)
+    //  - Mika swoops back PAST her on downhills (-7 m)
+    const rawTargetDist = curSample.dist + fRelOffsetM;
     let fx, fz, fy, fHeading, fSlope;
-    if (Math.abs(fPt[4] - targetDistM) < 12.0 && targetDistM > 2.0) {
-      fx = fPt[0];
-      fz = fPt[1];
-      fy = eleToY(fPt[2]);
-      const fa = Math.min(N - 1, fi + 6);
-      const ddx = PTS[fa][0] - fx, ddz = PTS[fa][1] - fz;
-      fHeading = (ddx * ddx + ddz * ddz > 0.5) ? Math.atan2(ddx, ddz) : smoothHeading;
-      fSlope = curSample.slope;
+    if (rawTargetDist >= 0.5 && rawTargetDist <= PTS[N - 1][4] - 0.5) {
+      const fsamp = sampleAtDist(rawTargetDist);
+      fx = fsamp.x; fz = fsamp.z; fy = fsamp.y;
+      fHeading = fsamp.heading; fSlope = fsamp.slope;
     } else {
       fx = curSample.x + Math.sin(smoothHeading) * fRelOffsetM;
       fz = curSample.z + Math.cos(smoothHeading) * fRelOffsetM;
       fy = curSample.y;
-      fHeading = smoothHeading;
-      fSlope = curSample.slope;
+      fHeading = smoothHeading; fSlope = curSample.slope;
     }
-    // Smooth passing lane offset (widens cleanly to 1.25m when passing side-by-side so they never collide!)
     const passingBoost = Math.max(0, 1.0 - Math.abs(fRelOffsetM) / 4.5);
     const sideOffset = 0.65 + passingBoost * 0.65;
     const sideRx = -Math.cos(fHeading), sideRz = Math.sin(fHeading);
-    fSkierGroup.position.set(fx + sideRx * sideOffset, fy + 0.55, fz + sideRz * sideOffset);
+    fTargetPos.set(fx + sideRx * sideOffset, fy + 0.55, fz + sideRz * sideOffset);
+    if (!fPosInited || scrubbing) {
+      fSkierGroup.position.copy(fTargetPos);
+      fPosInited = true;
+    } else {
+      fSkierGroup.position.lerp(fTargetPos, 0.35);
+    }
     let fDiff = fHeading - fSmoothHeading;
     while (fDiff > Math.PI) fDiff -= Math.PI * 2;
     while (fDiff < -Math.PI) fDiff += Math.PI * 2;
-    fSmoothHeading += fDiff * 0.18;
+    fSmoothHeading += fDiff * 0.14;
     fSkierGroup.rotation.y = fSmoothHeading;
-    fAvatar.rotation.x = Math.max(-0.26, Math.min(0.26, -fSlope * 1.3));
+    fAvatar.rotation.x += (Math.max(-0.26, Math.min(0.26, -fSlope * 1.3)) - fAvatar.rotation.x) * 0.18;
 
     const c = pointColorAt(curSample.idx);
     skierRing.material.color.copy(c);
@@ -3212,7 +3229,7 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       let targetRel = -4.2; // cruising right behind on flats
       if (curSample.slope > 0.018) targetRel = 7.0;        // effortlessly skis PAST Mika on uphills!
       else if (curSample.slope < -0.015) targetRel = -7.0; // Mika zooms back PAST her on downhills!
-      fRelOffsetM += (targetRel - fRelOffsetM) * Math.min(1, 1.35 * dt);
+      fRelOffsetM += (targetRel - fRelOffsetM) * Math.min(1, 0.85 * dt);
     }
 
     if (!isActivelySkiing || curSample.spd < 1.2) {

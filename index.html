@@ -2465,19 +2465,39 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     avatar.visible = (cameraMode !== 'fpv');
     fAvatar.visible = (cameraMode !== 'fpv');
 
-    // Position the female national-team skier gliding effortlessly ~12m behind Mika!
-    const fTime = Math.max(0, playTime - 5.5);
-    const fSample = sampleAtTime(fTime);
-    // If right at the start (playTime < 5.5), offset her 7m behind Mika along the start heading
-    const behindX = (playTime < 5.5) ? (curSample.x - Math.sin(smoothHeading) * 7.5) : fSample.x;
-    const behindZ = (playTime < 5.5) ? (curSample.z - Math.cos(smoothHeading) * 7.5) : fSample.z;
-    fSkierGroup.position.set(behindX, fSample.y + 0.55, behindZ);
-    let fDiff = fSample.heading - fSmoothHeading;
+    // Position the short-dark-haired female national-team skier gliding effortlessly ~5-7 m behind Mika
+    // (always clearly visible inside the Seuraa chase camera frame!)
+    const targetGapM = 5.5;
+    let fi = curSample.idx;
+    while (fi > 0 && (curSample.dist - PTS[fi][4]) < targetGapM) fi--;
+    const fPt = PTS[fi];
+    const distGap = curSample.dist - fPt[4];
+    let fx, fz, fy, fHeading, fSlope;
+    if (distGap >= 2.0) {
+      fx = fPt[0];
+      fz = fPt[1];
+      fy = eleToY(fPt[2]);
+      const fa = Math.min(N - 1, fi + 6);
+      const ddx = PTS[fa][0] - fx, ddz = PTS[fa][1] - fz;
+      fHeading = (ddx * ddx + ddz * ddz > 0.5) ? Math.atan2(ddx, ddz) : smoothHeading;
+      fSlope = curSample.slope;
+    } else {
+      // Right at the start line: place her 5.5 m directly behind Mika
+      fx = curSample.x - Math.sin(smoothHeading) * targetGapM;
+      fz = curSample.z - Math.cos(smoothHeading) * targetGapM;
+      fy = curSample.y;
+      fHeading = smoothHeading;
+      fSlope = curSample.slope;
+    }
+    // Slight 0.65m side offset so she doesn't hide directly behind Mika's back from chase cam!
+    const sideRx = -Math.cos(fHeading), sideRz = Math.sin(fHeading);
+    fSkierGroup.position.set(fx + sideRx * 0.65, fy + 0.55, fz + sideRz * 0.65);
+    let fDiff = fHeading - fSmoothHeading;
     while (fDiff > Math.PI) fDiff -= Math.PI * 2;
     while (fDiff < -Math.PI) fDiff += Math.PI * 2;
-    fSmoothHeading += fDiff * 0.14;
+    fSmoothHeading += fDiff * 0.18;
     fSkierGroup.rotation.y = fSmoothHeading;
-    fAvatar.rotation.x = Math.max(-0.26, Math.min(0.26, -fSample.slope * 1.3));
+    fAvatar.rotation.x = Math.max(-0.26, Math.min(0.26, -fSlope * 1.3));
 
     const c = pointColorAt(curSample.idx);
     skierRing.material.color.copy(c);

@@ -1,0 +1,7 @@
+# Large GIS rasters & caches (not needed for GitHub Pages)
+gis_cache/
+photos/
+*.zip
+*.tif
+*.jp2
+__pycache__/

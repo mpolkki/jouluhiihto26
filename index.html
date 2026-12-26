@@ -2428,6 +2428,7 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
   let smoothHeading = curSample.heading;
   let fSmoothHeading = curSample.heading;
   let fStridePhase = 0;
+  let fRelOffsetM = -4.5; // negative = behind Mika, positive = ahead of Mika (overtakes uphill!)
   // Position camera immediately behind the skier at the start line
   camera.position.set(
     curSample.x - Math.sin(smoothHeading) * 28,
@@ -2465,15 +2466,20 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     avatar.visible = (cameraMode !== 'fpv');
     fAvatar.visible = (cameraMode !== 'fpv');
 
-    // Position the short-dark-haired female national-team skier gliding effortlessly ~5-7 m behind Mika
-    // (always clearly visible inside the Seuraa chase camera frame!)
-    const targetGapM = 5.5;
+    // Position the short-dark-haired female national-team skier:
+    //  - Overtakes effortlessly AHEAD of Mika on uphills (+6.5 m ahead!)
+    //  - Mika swoops back PAST her on downhills (-6.5 m behind!)
+    //  - Cruises comfortably ~4 m behind on flats
+    const targetDistM = Math.max(0, Math.min(PTS[N - 1][4], curSample.dist + fRelOffsetM));
     let fi = curSample.idx;
-    while (fi > 0 && (curSample.dist - PTS[fi][4]) < targetGapM) fi--;
+    if (targetDistM < curSample.dist) {
+      while (fi > 0 && PTS[fi][4] > targetDistM) fi--;
+    } else {
+      while (fi < N - 1 && PTS[fi][4] < targetDistM) fi++;
+    }
     const fPt = PTS[fi];
-    const distGap = curSample.dist - fPt[4];
     let fx, fz, fy, fHeading, fSlope;
-    if (distGap >= 2.0) {
+    if (Math.abs(fPt[4] - targetDistM) < 12.0 && targetDistM > 2.0) {
       fx = fPt[0];
       fz = fPt[1];
       fy = eleToY(fPt[2]);
@@ -2482,16 +2488,17 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       fHeading = (ddx * ddx + ddz * ddz > 0.5) ? Math.atan2(ddx, ddz) : smoothHeading;
       fSlope = curSample.slope;
     } else {
-      // Right at the start line: place her 5.5 m directly behind Mika
-      fx = curSample.x - Math.sin(smoothHeading) * targetGapM;
-      fz = curSample.z - Math.cos(smoothHeading) * targetGapM;
+      fx = curSample.x + Math.sin(smoothHeading) * fRelOffsetM;
+      fz = curSample.z + Math.cos(smoothHeading) * fRelOffsetM;
       fy = curSample.y;
       fHeading = smoothHeading;
       fSlope = curSample.slope;
     }
-    // Slight 0.65m side offset so she doesn't hide directly behind Mika's back from chase cam!
+    // Smooth passing lane offset (widens cleanly to 1.25m when passing side-by-side so they never collide!)
+    const passingBoost = Math.max(0, 1.0 - Math.abs(fRelOffsetM) / 4.5);
+    const sideOffset = 0.65 + passingBoost * 0.65;
     const sideRx = -Math.cos(fHeading), sideRz = Math.sin(fHeading);
-    fSkierGroup.position.set(fx + sideRx * 0.65, fy + 0.55, fz + sideRz * 0.65);
+    fSkierGroup.position.set(fx + sideRx * sideOffset, fy + 0.55, fz + sideRz * sideOffset);
     let fDiff = fHeading - fSmoothHeading;
     while (fDiff > Math.PI) fDiff -= Math.PI * 2;
     while (fDiff < -Math.PI) fDiff += Math.PI * 2;
@@ -3200,21 +3207,51 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     const isActivelySkiing = isPlaying && !scrubbing && !inPhotoPause;
     animateSkierAvatar(dt, isActivelySkiing, curSample.spd, curSample.slope, elapsedTotal);
 
-    // Animate female skier gliding effortlessly & gracefully behind Mika!
+    // Animate female skier: overtakes effortlessly on uphills, tucks on downhills while Mika overtakes back!
+    if (isActivelySkiing) {
+      let targetRel = -4.2; // cruising right behind on flats
+      if (curSample.slope > 0.018) targetRel = 7.0;        // effortlessly skis PAST Mika on uphills!
+      else if (curSample.slope < -0.015) targetRel = -7.0; // Mika zooms back PAST her on downhills!
+      fRelOffsetM += (targetRel - fRelOffsetM) * Math.min(1, 1.35 * dt);
+    }
+
     if (!isActivelySkiing || curSample.spd < 1.2) {
       // Standing upright, totally fresh & relaxed while Mika leans on his knees!
-      fTorso.rotation.x += (0.06 - fTorso.rotation.x) * 7 * dt;
       fHips.position.y += (0.90 - fHips.position.y) * 7 * dt;
+      fHips.position.z += (0 - fHips.position.z) * 7 * dt;
+      fTorso.rotation.x += (0.06 - fTorso.rotation.x) * 7 * dt;
+      fHead.rotation.x += (0 - fHead.rotation.x) * 7 * dt;
       fLeftLeg.hip.rotation.x *= 0.86; fRightLeg.hip.rotation.x *= 0.86;
       fLeftLeg.knee.rotation.x *= 0.86; fRightLeg.knee.rotation.x *= 0.86;
+      fLeftLeg.ankle.rotation.x *= 0.86; fRightLeg.ankle.rotation.x *= 0.86;
       fLeftArm.shoulder.rotation.x *= 0.86; fRightArm.shoulder.rotation.x *= 0.86;
       fLeftArm.elbow.rotation.x += (-0.42 - fLeftArm.elbow.rotation.x) * 7 * dt;
       fRightArm.elbow.rotation.x += (-0.42 - fRightArm.elbow.rotation.x) * 7 * dt;
       fLeftArm.polePivot.rotation.x += (0.42 - fLeftArm.polePivot.rotation.x) * 7 * dt;
       fRightArm.polePivot.rotation.x += (0.42 - fRightArm.polePivot.rotation.x) * 7 * dt;
+    } else if (curSample.slope < -0.020 && curSample.spd > 12.0) {
+      // Downhill aerodynamic tuck ("syöksylaskuasento") — yet Mika still passes her on downhills!
+      fHips.position.y += (0.62 - fHips.position.y) * 7 * dt;
+      fHips.position.z += (-0.15 - fHips.position.z) * 7 * dt;
+      fTorso.rotation.x += (1.35 - fTorso.rotation.x) * 7 * dt;
+      fHead.rotation.x += (-0.95 - fHead.rotation.x) * 7 * dt;
+      fLeftLeg.hip.rotation.x += (-0.95 - fLeftLeg.hip.rotation.x) * 7 * dt;
+      fRightLeg.hip.rotation.x += (-0.95 - fRightLeg.hip.rotation.x) * 7 * dt;
+      fLeftLeg.knee.rotation.x += (1.50 - fLeftLeg.knee.rotation.x) * 7 * dt;
+      fRightLeg.knee.rotation.x += (1.50 - fRightLeg.knee.rotation.x) * 7 * dt;
+      fLeftLeg.ankle.rotation.x += (-0.55 - fLeftLeg.ankle.rotation.x) * 7 * dt;
+      fRightLeg.ankle.rotation.x += (-0.55 - fRightLeg.ankle.rotation.x) * 7 * dt;
+      fLeftArm.shoulder.rotation.x += (-1.22 - fLeftArm.shoulder.rotation.x) * 7 * dt;
+      fRightArm.shoulder.rotation.x += (-1.22 - fRightArm.shoulder.rotation.x) * 7 * dt;
+      fLeftArm.elbow.rotation.x += (-1.32 - fLeftArm.elbow.rotation.x) * 7 * dt;
+      fRightArm.elbow.rotation.x += (-1.32 - fRightArm.elbow.rotation.x) * 7 * dt;
+      fLeftArm.polePivot.rotation.x += (2.80 - fLeftArm.polePivot.rotation.x) * 7 * dt;
+      fRightArm.polePivot.rotation.x += (2.80 - fRightArm.polePivot.rotation.x) * 7 * dt;
     } else {
-      // Smooth, light, effortless classic glide!
-      fStridePhase += dt * (4.2 + Math.min(3.5, curSample.spd * 0.16));
+      // Smooth, light, effortless classic glide (even breezier when passing uphill!)
+      fHips.position.z += (0 - fHips.position.z) * 8 * dt;
+      fHead.rotation.x += (0 - fHead.rotation.x) * 8 * dt;
+      fStridePhase += dt * (4.4 + Math.min(3.5, curSample.spd * 0.16) + (curSample.slope > 0.018 ? 1.8 : 0));
       const fs = Math.sin(fStridePhase), fc = Math.cos(fStridePhase);
       fTorso.rotation.x += (0.20 - fTorso.rotation.x) * 8 * dt;
       fHips.position.y = 0.89 + Math.abs(fc) * 0.035;

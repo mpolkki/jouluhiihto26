@@ -1744,6 +1744,43 @@ window.OSM_MAP_URI = "__OSM_MAP_URI__";
       routeHerringMesh = makeTrackMesh(herringData, herringTrackTex);
       routeGroup.add(routeHerringMesh);
     }
+
+    // Authentic Finnish ski-trail detail: spruce needles ("havuja") & forest twigs scattered in the snow
+    // at every photo stopping spot and on the "Havuja, perkele!" climb!
+    const debrisSpots = PHOTOS.map(ph => ({ x: ph.x, z: ph.z, ele: ph.ele }));
+    const hp = PTS[META.hardIdx];
+    debrisSpots.push({ x: hp[0], z: hp[1], ele: hp[2] });
+
+    const needleGeo = new THREE.BoxGeometry(0.14, 0.04, 0.72);
+    const needleMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.0 });
+    const needlesPerSpot = 28;
+    const totalNeedles = debrisSpots.length * needlesPerSpot;
+    const needleInst = new THREE.InstancedMesh(needleGeo, needleMat, totalNeedles);
+    const nCol = new THREE.Color();
+    let ni = 0;
+    for (let s = 0; s < debrisSpots.length; s++) {
+      const sp = debrisSpots[s];
+      const baseY = eleToY(sp.ele) + 0.62;
+      for (let k = 0; k < needlesPerSpot; k++) {
+        const ang = ((s * 97 + k * 41) % 360) * Math.PI / 180;
+        const rad = 0.6 + ((s * 31 + k * 19) % 42) * 0.14;
+        dummy.position.set(sp.x + Math.cos(ang) * rad, baseY, sp.z + Math.sin(ang) * rad);
+        dummy.rotation.set(0, ((k * 1.7 + s) % Math.PI), 0);
+        const sc = 0.7 + ((k * 13) % 10) * 0.11;
+        dummy.scale.set(sc, 1, sc);
+        dummy.updateMatrix();
+        needleInst.setMatrixAt(ni, dummy.matrix);
+        // Mix of dark spruce-needle green and bark/twig brown
+        if (k % 3 === 0) nCol.setHex(0x4a3520); // pine bark / twig
+        else if (k % 3 === 1) nCol.setHex(0x1f4d2e); // fresh spruce needle ("havu")
+        else nCol.setHex(0x2d3f22); // dry needle debris
+        needleInst.setColorAt(ni, nCol);
+        ni++;
+      }
+    }
+    needleInst.instanceMatrix.needsUpdate = true;
+    if (needleInst.instanceColor) needleInst.instanceColor.needsUpdate = true;
+    routeGroup.add(needleInst);
   }
   buildRouteMeshes();
 

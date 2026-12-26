@@ -13,6 +13,8 @@ BUILDINGS_JSON = Path("gis_cache/vuokatti_buildings.json")
 ROADS_JSON = Path("gis_cache/vuokatti_roads.json")
 TREE_ATLAS = Path("gis_cache/finnish_trees_atlas.png")
 CIR_PREVIEW = Path("gis_cache/cir_crop_preview.jpg")
+OSM_MAP_JPG = Path("gis_cache/vuokatti_osm_minimap.jpg")
+OSM_MAP_META = Path("gis_cache/vuokatti_osm_minimap.json")
 PHOTOS_DIR = Path("photos")
 OUT_PATH = Path("vuokatti_tapaninpaiva_2026.html")
 
@@ -86,10 +88,24 @@ def parse_gpx_with_gis(gpx_path: Path, gis: dict):
         v = min(38.0, (dd / dt) * 3.6) if dt > 0.5 else 0.0
         speeds.append(round(v, 1))
 
+    # Compute normalized (u, v) on Vuokatti OSM minimap for pixel-perfect live tracking
+    osm_meta = json.loads(OSM_MAP_META.read_text(encoding="utf-8")) if OSM_MAP_META.exists() else None
+    def latlon_to_osm_uv(lat_deg, lon_deg):
+        if not osm_meta:
+            return 0.5, 0.5
+        z = osm_meta["zoom"]
+        n2 = 2.0 ** z
+        fx = (lon_deg + 180.0) / 360.0 * n2
+        fy = (1.0 - math.asinh(math.tan(math.radians(lat_deg))) / math.pi) / 2.0 * n2
+        u = (fx - osm_meta["fx0"]) / (osm_meta["fx1"] - osm_meta["fx0"])
+        v = (fy - osm_meta["fy0"]) / (osm_meta["fy1"] - osm_meta["fy0"])
+        return round(u, 4), round(v, 4)
+
     eet = datetime.timezone(datetime.timedelta(hours=2))
     points = []
     for i, p in enumerate(raw_pts):
         lx, lz, dele = route_local[i]
+        ou, ov = latlon_to_osm_uv(p["lat"], p["lon"])
         points.append([
             lx,
             lz,
@@ -99,6 +115,8 @@ def parse_gpx_with_gis(gpx_path: Path, gis: dict):
             p["hr"],
             speeds[i],
             round(cum_gain[i], 1),
+            ou,
+            ov,
         ])
 
     hi_idx = max(range(n), key=lambda i: dem_eles[i])
@@ -593,6 +611,28 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-size: 12.5px; font-weight: 700; color: #bae6fd; margin-top: 4px;
   }
 
+  /* Live Vuokatti OpenStreetMap Minimap */
+  #minimap-box {
+    position: fixed; left: 16px; bottom: 186px; z-index: 18;
+    width: 244px;
+    border-radius: 12px; overflow: hidden;
+    background: rgba(11, 20, 36, 0.84);
+    border: 1px solid rgba(165, 210, 255, 0.30);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    transition: width 0.2s ease, opacity 0.2s ease;
+  }
+  #minimap-box.hidden { display: none; }
+  #minimap-canvas { width: 100%; height: auto; display: block; aspect-ratio: 560 / 239; }
+  .mm-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 3px 8px; font-size: 9.5px; color: var(--muted);
+    background: rgba(8, 15, 28, 0.90);
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+  .mm-bar b { color: #e0f2fe; }
+
   #offline-msg {
     display: none; position: fixed; inset: 0; z-index: 99;
     background: #0b1322; color: #fff; align-items: center; justify-content: center;
@@ -600,6 +640,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   @media (max-width: 820px), (max-height: 520px) {
+    #minimap-box {
+      left: 10px; top: 48px; bottom: auto;
+      width: 136px;
+      border-radius: 9px;
+    }
+    #minimap-box.expanded { width: min(290px, calc(100vw - 20px)); z-index: 35; }
+    .mm-bar { padding: 2px 6px; font-size: 8.5px; }
     #header {
       top: 10px; left: 10px;
       padding: 7px 11px;
@@ -734,10 +781,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
     <div class="btn-row cols-3" style="margin-top:3px;">
       <button class="btn active" id="btn-trees">🌲 Puut</button>
+      <button class="btn active" id="btn-map">🗺️ Kartta</button>
       <button class="btn active" id="btn-snow">❄️ Lumi</button>
+    </div>
+    <div class="btn-row" style="margin-top:3px;">
       <button class="btn active" id="btn-pins">📍 Pisteet</button>
+      <button class="btn active" id="btn-herring-sfx">🎿 Haarakäyntiääni</button>
     </div>
   </div>
+</div>
+
+<!-- Live OpenStreetMap Vuokatti Minimap -->
+<div id="minimap-box" title="Klikkaa suurentaaksesi / pienentääksesi karttaa">
+  <canvas id="minimap-canvas" width="560" height="239"></canvas>
+  <div class="mm-bar"><b>🗺️ Vuokatti</b><span>© OpenStreetMap</span></div>
 </div>
 
 <div id="hint">Näppäimet: <b>S</b> sauvat • <b>H</b> Havuja! • <b>D</b> raskas hengitys • <b>F</b> syke (on/off) • <b>Välilyönti</b> toisto</div>
@@ -827,6 +884,7 @@ window.ROAD_DATA = __ROAD_DATA__;
 window.PHOTO_DATA = __PHOTO_DATA__;
 window.TREE_ATLAS_URI = "__TREE_ATLAS_URI__";
 window.CIR_TEX_URI = "__CIR_TEX_URI__";
+window.OSM_MAP_URI = "__OSM_MAP_URI__";
 </script>
 
 <!-- Three.js (UMD for 100% file:// compatibility) -->
@@ -1411,113 +1469,112 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
   buildRoads();
 
   // =========================================================
-  // HIGH-RES TEXTURED CLASSIC SKI TRACK + UPHILL HERRINGBONE ("HAARAKÄYNTI")
+  // HIGH-CONTRAST CLASSIC SKI TRACK + ADJACENT UPHILL HERRINGBONE LANE
   // =========================================================
-  function createSkiTrackTexture(isHerringbone) {
+  function createSkiTrackTexture(withAdjacentHerringbone) {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 512;
     const ctx = c.getContext('2d');
 
-    // Base crisp groomed snow deck
-    ctx.fillStyle = '#eef5fd';
+    // Bright groomed snow deck with crisp corduroy machine ribbing ("tampparikoneen vakosametti")
+    ctx.fillStyle = '#f5faff';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Subtle snow grain & corduroy machine ribbing ("tampparikoneen vakosametti")
-    for (let x = 28; x < 484; x += 9) {
-      ctx.fillStyle = (x % 18 === 0) ? 'rgba(130, 168, 210, 0.18)' : 'rgba(255, 255, 255, 0.45)';
+    for (let x = 18; x < 494; x += 10) {
+      ctx.fillStyle = (x % 20 === 0) ? 'rgba(95, 145, 198, 0.22)' : 'rgba(255, 255, 255, 0.55)';
       ctx.fillRect(x, 0, 3, 512);
     }
 
-    // Soft outer telemetry-tintable snow shoulders
-    const gradL = ctx.createLinearGradient(0, 0, 42, 0);
-    gradL.addColorStop(0, 'rgba(148, 185, 224, 0.55)');
-    gradL.addColorStop(1, 'rgba(238, 245, 253, 0)');
-    ctx.fillStyle = gradL; ctx.fillRect(0, 0, 42, 512);
+    // Crisp snowbank shadow borders on outer edges so the trail stands out cleanly from above!
+    const gradL = ctx.createLinearGradient(0, 0, 30, 0);
+    gradL.addColorStop(0, 'rgba(30, 72, 122, 0.72)');
+    gradL.addColorStop(1, 'rgba(245, 250, 255, 0)');
+    ctx.fillStyle = gradL; ctx.fillRect(0, 0, 30, 512);
 
-    const gradR = ctx.createLinearGradient(470, 0, 512, 0);
-    gradR.addColorStop(0, 'rgba(238, 245, 253, 0)');
-    gradR.addColorStop(1, 'rgba(148, 185, 224, 0.55)');
-    ctx.fillStyle = gradR; ctx.fillRect(470, 0, 42, 512);
+    const gradR = ctx.createLinearGradient(482, 0, 512, 0);
+    gradR.addColorStop(0, 'rgba(245, 250, 255, 0)');
+    gradR.addColorStop(1, 'rgba(30, 72, 122, 0.72)');
+    ctx.fillStyle = gradR; ctx.fillRect(482, 0, 30, 512);
 
-    if (!isHerringbone) {
-      // CLASSIC PARALLEL SKI GROOVES ("PERINTEISEN LATU-URAT")
-      const drawGroove = (gx) => {
-        // Outer shadow rim
-        ctx.fillStyle = 'rgba(48, 92, 145, 0.56)';
-        ctx.fillRect(gx - 17, 0, 34, 512);
-        // Deep icy-blue groove bottom
-        const g = ctx.createLinearGradient(gx - 12, 0, gx + 12, 0);
-        g.addColorStop(0, '#3b6ea0');
-        g.addColorStop(0.5, '#6da0cf');
-        g.addColorStop(1, '#316090');
+    // Helper: draw bold, unmistakable parallel classic ski grooves ("perinteisen latu-urat")
+    // Clearly visible both up close AND from high top-down overview!
+    const drawClassicPair = (centerX) => {
+      const sep = 46; // distance from center to each ski groove
+      for (const gx of [centerX - sep, centerX + sep]) {
+        // Dark crisp outer shadow edge
+        ctx.fillStyle = 'rgba(20, 56, 102, 0.72)';
+        ctx.fillRect(gx - 22, 0, 44, 512);
+        // Sculpted deep icy-blue groove
+        const g = ctx.createLinearGradient(gx - 17, 0, gx + 17, 0);
+        g.addColorStop(0, '#1b4978');
+        g.addColorStop(0.5, '#4c88c4');
+        g.addColorStop(1, '#163d66');
         ctx.fillStyle = g;
-        ctx.fillRect(gx - 12, 0, 24, 512);
-        // Specular icy highlight down center of groove
-        ctx.fillStyle = 'rgba(235, 248, 255, 0.52)';
-        ctx.fillRect(gx - 2, 0, 4, 512);
-      };
-      drawGroove(218);
-      drawGroove(294);
-
-      // Crisp bright white snow ridge between the two grooves
+        ctx.fillRect(gx - 17, 0, 34, 512);
+        // Crisp specular ice sheen inside groove
+        ctx.fillStyle = 'rgba(232, 246, 255, 0.62)';
+        ctx.fillRect(gx - 3, 0, 6, 512);
+      }
+      // Bright white raised snow ridge between the two skis
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(236, 0, 40, 512);
+      ctx.fillRect(centerX - 24, 0, 48, 512);
 
-      // Rhythmic pole-basket punch marks along both sides of classic track!
-      for (let y = 32; y < 512; y += 96) {
-        for (const px of [148, 364]) {
+      // Rhythmic pole-basket holes on both sides of the classic track
+      for (let y = 32; y < 512; y += 92) {
+        for (const px of [centerX - 96, centerX + 96]) {
+          if (px < 24 || px > 488) continue;
           ctx.beginPath();
-          ctx.arc(px, y + (px > 256 ? 48 : 0), 8, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(75, 115, 158, 0.45)';
+          ctx.arc(px, y + (px > centerX ? 46 : 0), 8.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(36, 74, 120, 0.58)';
           ctx.fill();
           ctx.beginPath();
-          ctx.arc(px, y + (px > 256 ? 48 : 0), 3.5, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(42, 74, 112, 0.65)';
+          ctx.arc(px, y + (px > centerX ? 46 : 0), 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(18, 42, 74, 0.85)';
           ctx.fill();
         }
       }
+    };
+
+    if (!withAdjacentHerringbone) {
+      // Whole route: bold centered classic ski tracks
+      drawClassicPair(256);
     } else {
-      // STEEP UPHILL HERRINGBONE MARKS ("HAARAKÄYNNIN JÄLJET")!
-      // Heels meet near center, sharp ski tips fan OUTWARD uphill (\   / going toward top -Y)
-      ctx.fillStyle = 'rgba(210, 228, 245, 0.38)';
-      ctx.fillRect(88, 0, 336, 512);
+      // UPHILL: Classic ski tracks on the RIGHT side + Herringbone ("haarakäyntiura") RIGHT NEXT TO IT on the LEFT!
+      drawClassicPair(358);
+
+      // Adjacent herringbone lane on the left half (x = 40..255)
+      ctx.fillStyle = 'rgba(196, 220, 245, 0.42)';
+      ctx.fillRect(42, 0, 210, 512);
 
       const drawHerringSki = (heelX, heelY, angle) => {
         ctx.save();
         ctx.translate(heelX, heelY);
         ctx.rotate(angle);
-        // Ski imprint extending FORWARD (-Y) from heel (0,0) to pointed ski tip (0,-128)
         ctx.beginPath();
-        ctx.moveTo(-7, 0);
-        ctx.lineTo(-7, -112);
-        ctx.lineTo(0, -132); // pointed classic ski tip!
-        ctx.lineTo(7, -112);
-        ctx.lineTo(7, 0);
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(-8, -96);
+        ctx.lineTo(0, -116); // pointed ski tip pointing uphill-outward!
+        ctx.lineTo(8, -96);
+        ctx.lineTo(8, 0);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(46, 88, 138, 0.78)';
+        ctx.fillStyle = 'rgba(22, 60, 108, 0.86)';
         ctx.fill();
-        // Snow ridge pushed up along the inside biting edge of the ski
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.fillRect(angle < 0 ? 7 : -12, -112, 5, 112);
+        // Bright pushed snow ridge along inner biting edge
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.fillRect(angle < 0 ? 8 : -13, -96, 5, 96);
         ctx.restore();
       };
 
       const stepY = 74;
-      for (let y = 20; y < 620; y += stepY) {
-        // Left ski: heel near center-left (234), tip angled outward-left (-0.48 rad -> \)
-        drawHerringSki(234, y, -0.48);
-        // Right ski: staggered half-step ahead, heel near center-right (278), tip angled outward-right (+0.48 rad -> /)
-        drawHerringSki(278, y - stepY * 0.5, 0.48);
-
-        // Pole-basket punch holes outside each stride
-        for (const [px, py] of [[116, y - 34], [396, y - stepY * 0.5 - 34]]) {
+      for (let y = 24; y < 620; y += stepY) {
+        // Left ski (\) and right ski (/) forming crisp V-tracks opening uphill!
+        drawHerringSki(130, y, -0.46);
+        drawHerringSki(168, y - stepY * 0.5, 0.46);
+        // Pole punch holes flanking herringbone lane
+        for (const [px, py] of [[54, y - 30], [238, y - stepY * 0.5 - 30]]) {
           ctx.beginPath();
-          ctx.arc(px, py, 9.5, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(48, 86, 132, 0.58)';
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(px, py, 4.2, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(25, 52, 86, 0.82)';
+          ctx.arc(px, py, 8, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(28, 64, 110, 0.65)';
           ctx.fill();
         }
       }
@@ -1555,9 +1612,9 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
     }
 
     // Build two clean textured snow-ribbon meshes:
-    //  1) Classic parallel ski tracks (normal terrain)
-    //  2) Herringbone ("haarakäynti") ski tracks on steep uphills (slope > +4.5%)!
-    const halfW = 2.55;
+    //  1) Classic parallel ski tracks across normal terrain (5.6m wide so clearly visible from above!)
+    //  2) Classic parallel ski tracks + adjacent herringbone ("haarakäyntiura") right beside it on uphills (slope > +4.0%)!
+    const halfW = 2.85;
     const classicData = { pos: [], uv: [], col: [], idx: [], v: 0 };
     const herringData = { pos: [], uv: [], col: [], idx: [], v: 0 };
 
@@ -1610,10 +1667,10 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
     }
 
     for (let i = 0; i < N - 1; i++) {
-      // Steep uphill (> +4.5% grade) gets authentic herringbone ("haarakäynti") ski marks!
-      const isSteepUp = slopes[i] > 0.045;
-      if (isSteepUp) pushSegment(herringData, i, 5.2);
-      else pushSegment(classicData, i, 6.0);
+      // Uphill (> +4.0% grade) gets classic ski tracks + adjacent herringbone ("haarakäyntiura") right beside it!
+      const isSteepUp = slopes[i] > 0.040;
+      if (isSteepUp) pushSegment(herringData, i, 5.4);
+      else pushSegment(classicData, i, 6.2);
     }
 
     function makeTrackMesh(d, tex) {
@@ -2174,8 +2231,10 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
     const dx = PTS[aheadIdx][0] - x, dz = PTS[aheadIdx][1] - z;
     const heading = (dx * dx + dz * dz > 1) ? Math.atan2(dx, dz) : 0;
     const dDist = Math.max(1.0, PTS[aheadIdx][4] - PTS[backIdx][4]);
-    const slope = (PTS[aheadIdx][2] - PTS[backIdx][2]) / dDist; // rise/run (e.g. +0.05 = 5% uphill)
-    return { x, z, y: eleToY(ele), ele, dist, hr, spd, gain, heading, slope, idx: lo };
+    const slope = (PTS[aheadIdx][2] - PTS[backIdx][2]) / dDist;
+    const mapU = p0[8] + (p1[8] - p0[8]) * f;
+    const mapV = p0[9] + (p1[9] - p0[9]) * f;
+    return { x, z, y: eleToY(ele), ele, dist, hr, spd, gain, heading, slope, mapU, mapV, idx: lo };
   }
 
   const profCanvas = document.getElementById('profile-canvas');
@@ -2320,18 +2379,113 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
     document.getElementById('t-spd').textContent = curSample.spd.toFixed(1) + ' km/h';
     document.getElementById('t-gain').textContent = '+' + Math.round(curSample.gain) + ' m';
     drawProfile(playTime / TOTAL_TIME);
+    drawMinimap();
+  }
+
+  // =========================================================
+  // LIVE OPENSTREETMAP VUOKATTI MINIMAP
+  // =========================================================
+  const mmBox = document.getElementById('minimap-box');
+  const mmCanvas = document.getElementById('minimap-canvas');
+  const mmCtx = mmCanvas.getContext('2d');
+  const mmImg = new Image();
+  let mmLoaded = false;
+  let showMap = true;
+  mmImg.onload = () => { mmLoaded = true; drawMinimap(); };
+  if (window.OSM_MAP_URI) mmImg.src = window.OSM_MAP_URI;
+
+  mmBox.addEventListener('click', () => {
+    if (window.innerWidth <= 820) mmBox.classList.toggle('expanded');
+  });
+
+  function drawMinimap() {
+    if (!showMap) return;
+    const w = mmCanvas.width, h = mmCanvas.height;
+    mmCtx.clearRect(0, 0, w, h);
+    if (mmLoaded) {
+      mmCtx.drawImage(mmImg, 0, 0, w, h);
+      // Slight contrast veil so route & skier pop crisply
+      mmCtx.fillStyle = 'rgba(8, 16, 30, 0.14)';
+      mmCtx.fillRect(0, 0, w, h);
+    } else {
+      mmCtx.fillStyle = '#122036';
+      mmCtx.fillRect(0, 0, w, h);
+    }
+
+    // Full 8.94 km route outline (white border + cobalt blue)
+    mmCtx.lineCap = 'round';
+    mmCtx.lineJoin = 'round';
+    mmCtx.beginPath();
+    for (let i = 0; i < N; i += 3) {
+      const mx = PTS[i][8] * w, my = PTS[i][9] * h;
+      if (i === 0) mmCtx.moveTo(mx, my); else mmCtx.lineTo(mx, my);
+    }
+    mmCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    mmCtx.lineWidth = 6;
+    mmCtx.stroke();
+    mmCtx.strokeStyle = '#0284c7';
+    mmCtx.lineWidth = 3.2;
+    mmCtx.stroke();
+
+    // Completed portion highlighted in bright amber-cyan
+    mmCtx.beginPath();
+    for (let i = 0; i <= curSample.idx; i += 3) {
+      const mx = PTS[i][8] * w, my = PTS[i][9] * h;
+      if (i === 0) mmCtx.moveTo(mx, my); else mmCtx.lineTo(mx, my);
+    }
+    mmCtx.strokeStyle = '#38bdf8';
+    mmCtx.lineWidth = 3.6;
+    mmCtx.stroke();
+
+    // 8 photo dots on OSM map
+    for (let i = 0; i < PHOTOS.length; i++) {
+      const pi = PHOTOS[i].gpxIdx;
+      const px = PTS[pi][8] * w, py = PTS[pi][9] * h;
+      mmCtx.beginPath();
+      mmCtx.arc(px, py, 4.5, 0, Math.PI * 2);
+      mmCtx.fillStyle = '#fbbf24';
+      mmCtx.fill();
+      mmCtx.strokeStyle = '#0b1322';
+      mmCtx.lineWidth = 1.6;
+      mmCtx.stroke();
+    }
+
+    // Live skier position beacon (pulsing red/white dot + heading arrow!)
+    const sx = curSample.mapU * w;
+    const sy = curSample.mapV * h;
+    mmCtx.beginPath();
+    mmCtx.arc(sx, sy, 12, 0, Math.PI * 2);
+    mmCtx.fillStyle = 'rgba(244, 63, 94, 0.34)';
+    mmCtx.fill();
+    mmCtx.beginPath();
+    mmCtx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+    mmCtx.fillStyle = '#f43f5e';
+    mmCtx.fill();
+    mmCtx.strokeStyle = '#ffffff';
+    mmCtx.lineWidth = 2.4;
+    mmCtx.stroke();
   }
   updateTelemetryAndSkier();
 
   // =========================================================
-  // WEB AUDIO SYNTHESIZER: LIVE HR HEARTBEAT + UPHILL POLE SFX
+  // WEB AUDIO SYNTHESIZER: DEFAULT ON HEARTBEAT + HERRINGBONE SFX
   // =========================================================
   let audioCtx = null;
   let noiseBuf = null;
-  let audioEnabled = false;
-  let heartbeatOn = false;
+  let audioEnabled = true;
+  let heartbeatOn = true;      // ON by default!
+  let herringSoundOn = true;   // Uphill herringbone sound ON by default!
   let hbTimer = 0;
   const hrHeartEl = document.getElementById('hr-heart');
+
+  // Auto-unlock browser Web Audio on the very first tap/click/keypress anywhere
+  function unlockAudioOnce() {
+    if (audioEnabled || heartbeatOn || herringSoundOn) ensureAudioCtx();
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    window.removeEventListener('keydown', unlockAudioOnce);
+  }
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+  window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
   function ensureAudioCtx() {
     if (!audioCtx) {
@@ -2366,6 +2520,7 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
   }
   document.getElementById('audio-btn').addEventListener('click', toggleAudio);
   document.getElementById('btn-audio-ctrl').addEventListener('click', toggleAudio);
+  syncAudioButtons();
 
   // Realistic cardiac "lub-dub" scaled by live HR (65-162 bpm)
   function playHeartbeat(hr) {
@@ -2631,7 +2786,14 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
     const s = Math.sin(stridePhase);
     const c = Math.cos(stridePhase);
 
-    // Automatic background pole sounds removed — pole SFX plays on demand via S key!
+    // Uphill herringbone ("haarakäynti") sound effect on steep climbs (> +3.5%) when enabled!
+    const curHalf = Math.floor(stridePhase / Math.PI);
+    if (curHalf !== lastStrideHalf) {
+      lastStrideHalf = curHalf;
+      if (herringSoundOn && slope > 0.035) {
+        playPolePlant(Math.max(0.55, uphillEffort), spd, true);
+      }
+    }
 
     const lean = 0.28 + uphillEffort * 0.34;
     torsoPivot.rotation.x += (lean - torsoPivot.rotation.x) * 10 * dt;
@@ -2775,6 +2937,17 @@ window.CIR_TEX_URI = "__CIR_TEX_URI__";
     showTrees = !showTrees;
     this.classList.toggle('active', showTrees);
     treeGroup.visible = showTrees;
+  });
+  document.getElementById('btn-map').addEventListener('click', function() {
+    showMap = !showMap;
+    this.classList.toggle('active', showMap);
+    mmBox.classList.toggle('hidden', !showMap);
+    if (showMap) drawMinimap();
+  });
+  document.getElementById('btn-herring-sfx').addEventListener('click', function() {
+    herringSoundOn = !herringSoundOn;
+    this.classList.toggle('active', herringSoundOn);
+    if (herringSoundOn) ensureAudioCtx();
   });
   document.getElementById('btn-snow').addEventListener('click', function() {
     showSnow = !showSnow;
@@ -2996,6 +3169,7 @@ def main():
     photos = process_trip_photos(PHOTOS_DIR, raw_pts, points)
     atlas_uri = encode_tree_atlas_webp(TREE_ATLAS)
     cir_uri = encode_cir_jpeg(CIR_PREVIEW)
+    osm_uri = encode_cir_jpeg(OSM_MAP_JPG) if OSM_MAP_JPG.exists() else ""
 
     html = HTML_TEMPLATE
     html = html.replace("__TRACK_META__", json.dumps(meta, ensure_ascii=False))
@@ -3007,6 +3181,7 @@ def main():
     html = html.replace("__PHOTO_DATA__", json.dumps(photos, separators=(",", ":")))
     html = html.replace("__TREE_ATLAS_URI__", atlas_uri)
     html = html.replace("__CIR_TEX_URI__", cir_uri)
+    html = html.replace("__OSM_MAP_URI__", osm_uri)
 
     OUT_PATH.write_text(html, encoding="utf-8")
     print(f"Generated {OUT_PATH} ({OUT_PATH.stat().st_size / 1024:.1f} KB) with {len(buildings)} buildings, {len(roads)} roads, {len(photos)} photos!")

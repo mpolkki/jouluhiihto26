@@ -183,20 +183,22 @@
     pointer-events: auto;
     cursor: pointer;
     display: flex; flex-direction: column; align-items: center;
-    transition: transform 0.16s ease, z-index 0.1s;
+    opacity: 0.86;
+    transition: transform 0.16s ease, opacity 0.16s ease, z-index 0.1s;
     z-index: 14;
   }
   .photo-pin:hover {
-    transform: translate(-50%, -100%) scale(1.22);
+    transform: translate(-50%, -100%) scale(1.26);
+    opacity: 1;
     z-index: 30;
   }
   .photo-pin-card {
-    width: 48px; height: 48px;
-    border-radius: 9px;
-    border: 2.5px solid #fbbf24;
+    width: 36px; height: 36px;
+    border-radius: 7px;
+    border: 1.8px solid rgba(251, 191, 36, 0.85);
     background: #0b1322;
     overflow: hidden;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.55), 0 0 10px rgba(251, 191, 36, 0.4);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
     position: relative;
   }
   .photo-pin-card img {
@@ -1281,85 +1283,80 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     gradR.addColorStop(1, 'rgba(30, 72, 122, 0.72)');
     ctx.fillStyle = gradR; ctx.fillRect(482, 0, 30, 512);
 
-    // Helper: draw bold, unmistakable parallel classic ski grooves ("perinteisen latu-urat")
-    // Clearly visible both up close AND from high top-down overview!
+    // Helper: draw ONE cohesive, unmistakable classic ski track pair ("perinteisen latu")
+    // Realistic narrow ski-to-ski spacing (sep = 22px -> ~32cm in world space!) so it reads as ONE track!
     const drawClassicPair = (centerX) => {
-      const sep = 46; // distance from center to each ski groove
+      const sep = 22;
       for (const gx of [centerX - sep, centerX + sep]) {
         // Dark crisp outer shadow edge
         ctx.fillStyle = 'rgba(20, 56, 102, 0.72)';
-        ctx.fillRect(gx - 22, 0, 44, 512);
+        ctx.fillRect(gx - 12, 0, 24, 512);
         // Sculpted deep icy-blue groove
-        const g = ctx.createLinearGradient(gx - 17, 0, gx + 17, 0);
-        g.addColorStop(0, '#1b4978');
+        const g = ctx.createLinearGradient(gx - 9, 0, gx + 9, 0);
+        g.addColorStop(0, '#184472');
         g.addColorStop(0.5, '#4c88c4');
-        g.addColorStop(1, '#163d66');
+        g.addColorStop(1, '#143860');
         ctx.fillStyle = g;
-        ctx.fillRect(gx - 17, 0, 34, 512);
+        ctx.fillRect(gx - 9, 0, 18, 512);
         // Crisp specular ice sheen inside groove
-        ctx.fillStyle = 'rgba(232, 246, 255, 0.62)';
-        ctx.fillRect(gx - 3, 0, 6, 512);
+        ctx.fillStyle = 'rgba(232, 246, 255, 0.65)';
+        ctx.fillRect(gx - 2, 0, 4, 512);
       }
       // Bright white raised snow ridge between the two skis
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(centerX - 24, 0, 48, 512);
+      ctx.fillRect(centerX - 10, 0, 20, 512);
 
       // Rhythmic pole-basket holes on both sides of the classic track
       for (let y = 32; y < 512; y += 92) {
-        for (const px of [centerX - 96, centerX + 96]) {
+        for (const px of [centerX - 58, centerX + 58]) {
           if (px < 24 || px > 488) continue;
           ctx.beginPath();
-          ctx.arc(px, y + (px > centerX ? 46 : 0), 8.5, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(36, 74, 120, 0.58)';
+          ctx.arc(px, y + (px > centerX ? 46 : 0), 6.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(36, 74, 120, 0.55)';
           ctx.fill();
           ctx.beginPath();
-          ctx.arc(px, y + (px > centerX ? 46 : 0), 3.8, 0, Math.PI * 2);
+          ctx.arc(px, y + (px > centerX ? 46 : 0), 3.0, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(18, 42, 74, 0.85)';
           ctx.fill();
         }
       }
     };
 
-    if (!withAdjacentHerringbone) {
-      // Whole route: bold centered classic ski tracks
-      drawClassicPair(256);
-    } else {
-      // UPHILL: Classic ski tracks on the RIGHT side + Herringbone ("haarakäyntiura") RIGHT NEXT TO IT on the LEFT!
-      drawClassicPair(358);
+    // Always draw ONE continuous classic ski track at the EXACT same x-position (x = 340)
+    // so there is NEVER any sideways jump between flat and uphill!
+    drawClassicPair(340);
 
-      // Adjacent herringbone lane on the left half (x = 40..255)
-      ctx.fillStyle = 'rgba(196, 220, 245, 0.42)';
-      ctx.fillRect(42, 0, 210, 512);
+    if (withAdjacentHerringbone) {
+      // UPHILL: Herringbone ("haarakäyntiura") neatly beside the classic track on the left half (x = 46..245)
+      ctx.fillStyle = 'rgba(196, 220, 245, 0.36)';
+      ctx.fillRect(46, 0, 198, 512);
 
       const drawHerringSki = (heelX, heelY, angle) => {
         ctx.save();
         ctx.translate(heelX, heelY);
         ctx.rotate(angle);
         ctx.beginPath();
-        ctx.moveTo(-8, 0);
-        ctx.lineTo(-8, -96);
-        ctx.lineTo(0, -116); // pointed ski tip pointing uphill-outward!
-        ctx.lineTo(8, -96);
-        ctx.lineTo(8, 0);
+        ctx.moveTo(-7, 0);
+        ctx.lineTo(-7, -92);
+        ctx.lineTo(0, -110);
+        ctx.lineTo(7, -92);
+        ctx.lineTo(7, 0);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(22, 60, 108, 0.86)';
+        ctx.fillStyle = 'rgba(22, 60, 108, 0.84)';
         ctx.fill();
-        // Bright pushed snow ridge along inner biting edge
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
-        ctx.fillRect(angle < 0 ? 8 : -13, -96, 5, 96);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.fillRect(angle < 0 ? 7 : -12, -92, 5, 92);
         ctx.restore();
       };
 
       const stepY = 74;
       for (let y = 24; y < 620; y += stepY) {
-        // Left ski (\) and right ski (/) forming crisp V-tracks opening uphill!
-        drawHerringSki(130, y, -0.46);
-        drawHerringSki(168, y - stepY * 0.5, 0.46);
-        // Pole punch holes flanking herringbone lane
-        for (const [px, py] of [[54, y - 30], [238, y - stepY * 0.5 - 30]]) {
+        drawHerringSki(128, y, -0.46);
+        drawHerringSki(164, y - stepY * 0.5, 0.46);
+        for (const [px, py] of [[58, y - 30], [232, y - stepY * 0.5 - 30]]) {
           ctx.beginPath();
-          ctx.arc(px, py, 8, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(28, 64, 110, 0.65)';
+          ctx.arc(px, py, 7, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(28, 64, 110, 0.62)';
           ctx.fill();
         }
       }
@@ -1396,10 +1393,8 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       routeGroup.remove(ch);
     }
 
-    // Build two clean textured snow-ribbon meshes:
-    //  1) Classic parallel ski tracks across normal terrain (5.6m wide so clearly visible from above!)
-    //  2) Classic parallel ski tracks + adjacent herringbone ("haarakäyntiura") right beside it on uphills (slope > +4.0%)!
-    const halfW = 2.85;
+    // Build ONE continuous 3.9m wide groomed ski trail (single classic ski track + adjacent herringbone on uphills)
+    const halfW = 1.95;
     const classicData = { pos: [], uv: [], col: [], idx: [], v: 0 };
     const herringData = { pos: [], uv: [], col: [], idx: [], v: 0 };
 
@@ -1851,20 +1846,20 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     pinMeshes.push({ lm, group: g, el });
   });
 
-  // Photo pins (3D golden beacons + floating clickable thumbnail cards!)
+  // Subtle, unobtrusive photo pins (slender 7m pole + small glowing amber marker)
   const photoPins = [];
   PHOTOS.forEach((ph, idx) => {
     const g = new THREE.Group();
     const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.45, 19, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+      new THREE.CylinderGeometry(0.14, 0.14, 6.8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.65 })
     );
-    pole.position.y = 9.5;
+    pole.position.y = 3.4;
     const beacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(2.5, 0),
-      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.85 })
+      new THREE.OctahedronGeometry(0.85, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.75 })
     );
-    beacon.position.y = 20;
+    beacon.position.y = 7.2;
     g.add(pole, beacon);
     scene.add(g);
 
@@ -2586,22 +2581,34 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       return;
     }
 
-    // Fast downhill aerodynamic tuck ("laskuasento")
-    if (slope < -0.025 && spd > 15.0) {
-      torsoPivot.rotation.x += (0.92 - torsoPivot.rotation.x) * 6 * dt;
-      hips.position.y += (0.76 - hips.position.y) * 6 * dt;
-      leftLeg.hip.rotation.x += (-0.52 - leftLeg.hip.rotation.x) * 6 * dt;
-      rightLeg.hip.rotation.x += (-0.52 - rightLeg.hip.rotation.x) * 6 * dt;
-      leftLeg.knee.rotation.x += (0.95 - leftLeg.knee.rotation.x) * 6 * dt;
-      rightLeg.knee.rotation.x += (0.95 - rightLeg.knee.rotation.x) * 6 * dt;
-      leftArm.shoulder.rotation.x += (-0.65 - leftArm.shoulder.rotation.x) * 6 * dt;
-      rightArm.shoulder.rotation.x += (-0.65 - rightArm.shoulder.rotation.x) * 6 * dt;
-      leftArm.elbow.rotation.x += (-1.25 - leftArm.elbow.rotation.x) * 6 * dt;
-      rightArm.elbow.rotation.x += (-1.25 - rightArm.elbow.rotation.x) * 6 * dt;
-      leftArm.polePivot.rotation.x += (2.1 - leftArm.polePivot.rotation.x) * 6 * dt;
-      rightArm.polePivot.rotation.x += (2.1 - rightArm.polePivot.rotation.x) * 6 * dt;
+    // Authentic Nordic downhill aerodynamic tuck ("syöksylaskuasento / munamalli")!
+    if (slope < -0.020 && spd > 12.0) {
+      // Drop hips low and back, deep knee bend, torso nearly horizontal, head looking forward!
+      hips.position.y += (0.62 - hips.position.y) * 7 * dt;
+      hips.position.z += (-0.16 - hips.position.z) * 7 * dt;
+      torsoPivot.rotation.x += (1.38 - torsoPivot.rotation.x) * 7 * dt;
+      headGroup.rotation.x += (-0.98 - headGroup.rotation.x) * 7 * dt;
+      leftLeg.hip.rotation.x += (-0.98 - leftLeg.hip.rotation.x) * 7 * dt;
+      rightLeg.hip.rotation.x += (-0.98 - rightLeg.hip.rotation.x) * 7 * dt;
+      leftLeg.knee.rotation.x += (1.55 - leftLeg.knee.rotation.x) * 7 * dt;
+      rightLeg.knee.rotation.x += (1.55 - rightLeg.knee.rotation.x) * 7 * dt;
+      leftLeg.ankle.rotation.x += (-0.57 - leftLeg.ankle.rotation.x) * 7 * dt;
+      rightLeg.ankle.rotation.x += (-0.57 - rightLeg.ankle.rotation.x) * 7 * dt;
+      leftLeg.ankle.rotation.y += (0 - leftLeg.ankle.rotation.y) * 8 * dt;
+      rightLeg.ankle.rotation.y += (0 - rightLeg.ankle.rotation.y) * 8 * dt;
+      // Elbows tucked tight to knees, hands forward near chest, poles tucked straight back horizontally under arms!
+      leftArm.shoulder.rotation.x += (-1.25 - leftArm.shoulder.rotation.x) * 7 * dt;
+      rightArm.shoulder.rotation.x += (-1.25 - rightArm.shoulder.rotation.x) * 7 * dt;
+      leftArm.elbow.rotation.x += (-1.35 - leftArm.elbow.rotation.x) * 7 * dt;
+      rightArm.elbow.rotation.x += (-1.35 - rightArm.elbow.rotation.x) * 7 * dt;
+      leftArm.polePivot.rotation.x += (2.82 - leftArm.polePivot.rotation.x) * 7 * dt;
+      rightArm.polePivot.rotation.x += (2.82 - rightArm.polePivot.rotation.x) * 7 * dt;
       return;
     }
+
+    // Reset tuck offsets smoothly when striding
+    hips.position.z += (0 - hips.position.z) * 8 * dt;
+    headGroup.rotation.x += (0 - headGroup.rotation.x) * 8 * dt;
 
     // Classic diagonal stride ("vuorohiihto") — vigorous & faster when climbing hard!
     const uphillEffort = Math.max(0, Math.min(1, (slope - 0.005) / 0.065));
@@ -2956,7 +2963,7 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       for (let i = 0; i < photoPins.length; i++) {
         const pp = photoPins[i];
         projVec.copy(pp.group.position);
-        projVec.y += 23;
+        projVec.y += 9.2;
         projVec.project(camera);
         if (projVec.z > 1) {
           pp.el.style.display = 'none';

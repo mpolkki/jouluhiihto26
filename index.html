@@ -1228,7 +1228,7 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
         if (i < pts.length - 1) {
           for (let k = 0; k < W - 1; k++) {
             const a = vOff + i * W + k, b = a + 1, c = a + W, d = c + 1;
-            idx.push(a, c, b, b, c, d);
+            idx.push(a, b, c, b, d, c);
           }
         }
       }
@@ -1244,7 +1244,8 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
 
     const roadMat = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.88, metalness: 0.05,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+      side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
@@ -1424,8 +1425,8 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
     function pushSegment(target, i, vScale) {
       const p0 = PTS[i], p1 = PTS[i + 1];
       const r0 = rights[i], r1 = rights[i + 1];
-      const y0 = eleToY(p0[2]) + 0.34;
-      const y1 = eleToY(p1[2]) + 0.34;
+      const y0 = eleToY(p0[2]) + 0.58;
+      const y1 = eleToY(p1[2]) + 0.58;
       const v0 = p0[4] / vScale;
       const v1 = p1[4] / vScale;
 
@@ -1441,12 +1442,13 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       );
       target.uv.push(0, v0, 1, v0, 0, v1, 1, v1);
 
-      tmpC.copy(cWhite).lerp(mc0, 0.24);
+      tmpC.copy(cWhite).lerp(mc0, 0.20);
       target.col.push(tmpC.r, tmpC.g, tmpC.b, tmpC.r, tmpC.g, tmpC.b);
-      tmpC.copy(cWhite).lerp(mc1, 0.24);
+      tmpC.copy(cWhite).lerp(mc1, 0.20);
       target.col.push(tmpC.r, tmpC.g, tmpC.b, tmpC.r, tmpC.g, tmpC.b);
 
-      target.idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      // Upward-facing (+Y) triangle winding so tracks are 100% visible from above & chase cam!
+      target.idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
       target.v += 4;
     }
 
@@ -1467,13 +1469,14 @@ window.OSM_MAP_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
       const m = new THREE.MeshStandardMaterial({
         map: tex,
         vertexColors: true,
-        roughness: 0.76,
+        roughness: 0.72,
         metalness: 0.04,
+        side: THREE.DoubleSide,
         polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
         emissive: new THREE.Color(0x0b1f38),
-        emissiveIntensity: mood === 'aurora' ? 0.35 : 0.06
+        emissiveIntensity: mood === 'aurora' ? 0.35 : 0.08
       });
       const mesh = new THREE.Mesh(g, m);
       mesh.receiveShadow = true;
